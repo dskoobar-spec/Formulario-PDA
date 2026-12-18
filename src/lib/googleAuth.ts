@@ -3,10 +3,12 @@ import {
   browserLocalPersistence,
   getAuth,
   GoogleAuthProvider,
+  inMemoryPersistence,
   onAuthStateChanged,
   setPersistence,
   signInWithPopup,
   signOut,
+  type Auth,
   type User,
 } from 'firebase/auth';
 import firebaseConfigJson from '../../firebase-applet-config.json';
@@ -19,7 +21,7 @@ export const WORKSPACE_SCOPES = [
 
 const env = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
 
-const firebaseConfig = {
+export const firebaseConfig = {
   ...firebaseConfigJson,
   apiKey: env.VITE_FIREBASE_API_KEY || firebaseConfigJson.apiKey,
   authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || firebaseConfigJson.authDomain,
@@ -33,8 +35,25 @@ export const firebaseApp = getApps().length > 0 ? getApp() : initializeApp(fireb
 export const firebaseAuth = getAuth(firebaseApp);
 const auth = firebaseAuth;
 
-// Keep signed-in users (including Primary Admin) logged in automatically across reloads/visits
+// Keep signed-in users (Google or Admin-created username/password) logged in across reloads
 void setPersistence(auth, browserLocalPersistence).catch(() => {});
+
+const PROVISIONER_APP_NAME = 'iss-pda-user-provisioner';
+let cachedProvisionAuth: Auth | null = null;
+
+/**
+ * Secondary Firebase Auth instance using strictly in-memory persistence so an Admin
+ * can create new username/password accounts without interrupting their own active session.
+ */
+export function getSecondaryProvisionAuth(): Auth {
+  if (cachedProvisionAuth) return cachedProvisionAuth;
+  const existing = getApps().find((a) => a.name === PROVISIONER_APP_NAME);
+  const secondaryApp = existing || initializeApp(firebaseConfig, PROVISIONER_APP_NAME);
+  const secondaryAuth = getAuth(secondaryApp);
+  void setPersistence(secondaryAuth, inMemoryPersistence).catch(() => {});
+  cachedProvisionAuth = secondaryAuth;
+  return secondaryAuth;
+}
 
 // Strictly in-memory OAuth access token cache (never stored in localStorage/sessionStorage)
 let cachedAccessToken: string | null = null;
@@ -80,7 +99,7 @@ export function subscribeGoogleAuthState(
 // Prevent duplicate concurrent popups (which trigger auth/cancelled-popup-request)
 let signInInFlight = false;
 
-function getFirebaseAuthErrorCode(err: unknown): string {
+export function getFirebaseAuthErrorCode(err: unknown): string {
   if (err && typeof err === 'object' && 'code' in err && typeof err.code === 'string') {
     return err.code;
   }
@@ -95,22 +114,72 @@ export function getFirebaseProjectId(): string {
   return String(firebaseConfig.projectId || '').trim();
 }
 
+export function getFirebaseAuthProvidersUrl(): string {
+  const projectId = getFirebaseProjectId();
+  return projectId
+    ? `https://console.firebase.google.com/project/${encodeURIComponent(projectId)}/authentication/providers`
+    : 'https://console.firebase.google.com/';
+}
+
+export function getFirebaseAuthorizedDomainsUrl(): string {
+  const projectId = getFirebaseProjectId();
+  return projectId
+    ? `https://console.firebase.google.com/project/${encodeURIComponent(projectId)}/authentication/settings`
+    : 'https://console.firebase.google.com/';
+}
+
+export function getGoogleCloudAudienceUrl(): string {
+  const projectId = getFirebaseProjectId();
+  return projectId
+    ? `https://console.cloud.google.com/auth/audience?project=${encodeURIComponent(projectId)}`
+    : 'https://console.cloud.google.com/auth/audience';
+}
+
 export function isUnauthorizedDomainError(err: unknown): boolean {
   return getFirebaseAuthErrorCode(err) === 'auth/unauthorized-domain';
 }
 
+export function isEmailPasswordDisabledError(err: unknown): boolean {
+  const code = getFirebaseAuthErrorCode(err);
+  if (code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation') {
+    return true;
+  }
+  if (err instanceof Error && err.message.includes('FIREBASE_EMAIL_PASSWORD_DISABLED')) {
+    return true;
+  }
+  return false;
+}
+
+export function isGoogleVerificationBlockedError(err: unknown): boolean {
+  const code = getFirebaseAuthErrorCode(err);
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err || '').toLowerCase();
+  return (
+    code === 'auth/popup-closed-by-user' ||
+    msg.includes('access_denied') ||
+    msg.includes('403') ||
+    msg.includes('verificación') ||
+    msg.includes('verification')
+  );
+}
+
 export function formatGoogleAuthError(
   err: unknown,
-  options?: { allowLocalExcelHint?: boolean }
+  options?: { allowLocalExcelHint?: boolean; isWorkspaceOAuth?: boolean }
 ): string {
   const code = getFirebaseAuthErrorCode(err);
   const host = typeof window !== 'undefined' ? window.location.hostname : '';
   const hostLabel = host ? ` (${host})` : '';
   const excelHint = options?.allowLocalExcelHint
-    ? ' Mientras tanto, también puede cargar su archivo Excel (.xlsx) directamente con el botón de la derecha.'
+    ? ' También puedes leer tu Google Sheet por enlace directo (sin iniciar sesión) o subir tu archivo Excel (.xlsx).'
     : '';
 
   if (code === 'auth/popup-closed-by-user') {
+    if (options?.isWorkspaceOAuth) {
+      return (
+        `La ventana de Google se cerró antes de autorizar Drive/Sheets. ` +
+        `Si apareció "Acceso bloqueado / Error 403: access_denied", agrega tu correo en Google Cloud Console → Público (Audience) → Usuarios de prueba (Test users).${excelHint}`
+      );
+    }
     return (
       `La ventana de acceso de Google se cerró antes de completar el inicio de sesión. ` +
       `Verifique que su navegador permita ventanas emergentes en este sitio${hostLabel}, ` +
@@ -189,13 +258,14 @@ export async function signInWithGoogleWorkspace(
   }
 
   const currentEmail = auth.currentUser?.email?.trim().toLowerCase();
+  const isSyntheticCustomEmail = Boolean(currentEmail && currentEmail.endsWith('@users.iss-pda.app'));
   const params: Record<string, string> = {
     include_granted_scopes: 'true',
   };
-  if (forceSelectAccount || !currentEmail) {
+  if (forceSelectAccount || !currentEmail || isSyntheticCustomEmail) {
     params.prompt = 'select_account';
   }
-  if (currentEmail && !forceSelectAccount) {
+  if (currentEmail && !isSyntheticCustomEmail && !forceSelectAccount) {
     params.login_hint = currentEmail;
   }
   provider.setCustomParameters(params);

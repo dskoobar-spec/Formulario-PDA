@@ -76,10 +76,12 @@ function tsToIso(val: unknown): string {
 
 function requireVerifiedUser() {
   const user = firebaseAuth.currentUser;
-  if (!user || !user.uid || !user.emailVerified) return null;
+  const email = (user?.email || '').trim().toLowerCase();
+  const isCustomAccount = email.endsWith('@users.iss-pda.app');
+  if (!user || !user.uid || (!user.emailVerified && !isCustomAccount)) return null;
   return {
     uid: sanitizeCloudId(user.uid, 'uid'),
-    displayName: clip(user.displayName || user.email?.split('@')[0] || 'Usuario', 120, 'Usuario'),
+    displayName: clip(user.displayName || email.split('@')[0] || 'Usuario', 120, 'Usuario'),
   };
 }
 

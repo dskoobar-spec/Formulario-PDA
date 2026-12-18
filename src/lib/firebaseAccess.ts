@@ -72,11 +72,26 @@ export interface PortalAccessConfigRecord {
   updatedAt: string | null;
 }
 
+export interface ResolvedCustomUserProfile {
+  id: string;
+  username: string;
+  displayName: string;
+  role: AssignedRole;
+  office: string;
+  notes: string;
+  active: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  lastLoginAt: string | null;
+}
+
 export interface ResolvedCloudAccess {
   role: AccessRole;
   authorized: boolean;
   isPrimaryAdmin: boolean;
   accessRecord: PortalUserAccessRecord | null;
+  customAccount?: ResolvedCustomUserProfile | null;
 }
 
 export enum OperationType {
@@ -182,16 +197,78 @@ function mapUserAccessDoc(id: string, data: Record<string, unknown>): PortalUser
 }
 
 export async function resolveUserCloudRole(user: User | null): Promise<ResolvedCloudAccess> {
-  if (!user || !user.email || !user.emailVerified) {
+  if (!user || !user.uid) {
     return {
       role: 'public',
       authorized: false,
       isPrimaryAdmin: false,
       accessRecord: null,
+      customAccount: null,
     };
   }
 
-  const email = normalizeAccessEmail(user.email);
+  const email = normalizeAccessEmail(user.email || '');
+  const isCustomEmail = email.endsWith('@users.iss-pda.app');
+
+  // 1) Admin-provisioned Username/Password Firebase Auth accounts (/portal_custom_users/{uid})
+  if (isCustomEmail || !user.emailVerified) {
+    const customPath = `portal_custom_users/${user.uid}`;
+    try {
+      const customSnap = await getDoc(doc(firestoreDb, 'portal_custom_users', user.uid));
+      if (customSnap.exists()) {
+        const data = customSnap.data() as Record<string, unknown>;
+        const profile: ResolvedCustomUserProfile = {
+          id: customSnap.id,
+          username: String(data.username || '').trim().toLowerCase(),
+          displayName: String(data.displayName || ''),
+          role: data.role === 'admin' ? 'admin' : 'user',
+          office: String(data.office || ''),
+          notes: String(data.notes || ''),
+          active: Boolean(data.active),
+          createdBy: String(data.assignedByEmail || ''),
+          createdAt: timestampToIso(data.createdAt) || new Date().toISOString(),
+          updatedAt: timestampToIso(data.updatedAt) || new Date().toISOString(),
+          lastLoginAt: null,
+        };
+        if (profile.active) {
+          return {
+            role: profile.role,
+            authorized: true,
+            isPrimaryAdmin: false,
+            accessRecord: null,
+            customAccount: profile,
+          };
+        }
+        return {
+          role: 'public',
+          authorized: false,
+          isPrimaryAdmin: false,
+          accessRecord: null,
+          customAccount: profile,
+        };
+      }
+      return {
+        role: 'public',
+        authorized: false,
+        isPrimaryAdmin: false,
+        accessRecord: null,
+        customAccount: null,
+      };
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, customPath);
+    }
+  }
+
+  if (!email) {
+    return {
+      role: 'public',
+      authorized: false,
+      isPrimaryAdmin: false,
+      accessRecord: null,
+      customAccount: null,
+    };
+  }
+
   const isPrimary = email === PRIMARY_ADMIN_EMAIL;
   const docId = emailToAccessDocId(email);
   const path = `portal_users/${docId}`;
@@ -206,6 +283,7 @@ export async function resolveUserCloudRole(user: User | null): Promise<ResolvedC
           authorized: true,
           isPrimaryAdmin: true,
           accessRecord: record,
+          customAccount: null,
         };
       }
       if (record.active) {
@@ -214,6 +292,7 @@ export async function resolveUserCloudRole(user: User | null): Promise<ResolvedC
           authorized: true,
           isPrimaryAdmin: false,
           accessRecord: record,
+          customAccount: null,
         };
       }
       return {
@@ -221,6 +300,7 @@ export async function resolveUserCloudRole(user: User | null): Promise<ResolvedC
         authorized: false,
         isPrimaryAdmin: false,
         accessRecord: record,
+        customAccount: null,
       };
     }
 
@@ -230,6 +310,7 @@ export async function resolveUserCloudRole(user: User | null): Promise<ResolvedC
         authorized: true,
         isPrimaryAdmin: true,
         accessRecord: null,
+        customAccount: null,
       };
     }
 
@@ -238,6 +319,7 @@ export async function resolveUserCloudRole(user: User | null): Promise<ResolvedC
       authorized: false,
       isPrimaryAdmin: false,
       accessRecord: null,
+      customAccount: null,
     };
   } catch (error) {
     if (isPrimary) {
@@ -246,6 +328,7 @@ export async function resolveUserCloudRole(user: User | null): Promise<ResolvedC
         authorized: true,
         isPrimaryAdmin: true,
         accessRecord: null,
+        customAccount: null,
       };
     }
     handleFirestoreError(error, OperationType.GET, path);

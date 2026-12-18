@@ -121,6 +121,55 @@ app.post('/api/auth/logout', async (req: Request, res: Response) => {
   res.json({ ok: true });
 });
 
+app.get('/api/sheets-export', async (req: Request, res: Response) => {
+  const spreadsheetId = String(req.query.id ?? '').trim();
+  if (!/^[a-zA-Z0-9_-]{10,120}$/.test(spreadsheetId)) {
+    res.status(400).json({
+      error: 'ID de Google Sheets inválido. Pega el enlace completo de tu hoja de cálculo.',
+    });
+    return;
+  }
+
+  const exportUrl = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(spreadsheetId)}/export?format=xlsx`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+
+  try {
+    const upstream = await fetch(exportUrl, {
+      method: 'GET',
+      redirect: 'follow',
+      signal: controller.signal,
+      headers: { 'User-Agent': 'ISS-PDA-SheetsSync/1.0' },
+    });
+    const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+    if (!upstream.ok || contentType.includes('text/html')) {
+      res.status(403).json({
+        error:
+          'Esta hoja de Google Sheets es privada. En Google Sheets haz clic en "Compartir" → "Cualquier persona con el enlace (Lector)" y vuelve a intentar, o inicia sesión con Google.',
+      });
+      return;
+    }
+    const arrayBuffer = await upstream.arrayBuffer();
+    if (arrayBuffer.byteLength === 0 || arrayBuffer.byteLength > 15 * 1024 * 1024) {
+      res.status(413).json({ error: 'El archivo de Google Sheets excede el tamaño máximo permitido (15 MB).' });
+      return;
+    }
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(Buffer.from(arrayBuffer));
+  } catch {
+    res.status(502).json({
+      error:
+        'No se pudo descargar la hoja desde Google Sheets. Verifica que el enlace sea válido y compartido para lectura.',
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
+});
+
 app.get('/api/auth/users', async (req: Request, res: Response) => {
   const actor = await resolveRequestActor(req);
   if (!actor || actor.role !== 'admin') {

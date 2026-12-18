@@ -76,12 +76,30 @@ service cloud.firestore {
         get(/databases/$(database)/documents/portal_users/$(emailToDocId(request.auth.token.email))).data.active == true;
     }
 
+    function isActiveCustomUser() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/portal_custom_users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/portal_custom_users/$(request.auth.uid)).data.active == true &&
+        get(/databases/$(database)/documents/portal_custom_users/$(request.auth.uid)).data.role in ['user', 'admin'];
+    }
+
+    function isActiveCustomAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/portal_custom_users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/portal_custom_users/$(request.auth.uid)).data.active == true &&
+        get(/databases/$(database)/documents/portal_custom_users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isAuthenticatedActor() {
+      return isVerifiedUser() || isActiveCustomUser();
+    }
+
     function isAdmin() {
-      return isPrimaryAdmin() || isAssignedAdmin();
+      return isPrimaryAdmin() || isAssignedAdmin() || isActiveCustomAdmin();
     }
 
     function isAuthorizedPortalUser() {
-      return isPrimaryAdmin() || (
+      return isPrimaryAdmin() || isActiveCustomUser() || (
         isVerifiedUser() &&
         exists(/databases/$(database)/documents/portal_users/$(emailToDocId(request.auth.token.email))) &&
         get(/databases/$(database)/documents/portal_users/$(emailToDocId(request.auth.token.email))).data.role in ['user', 'admin'] &&
@@ -143,6 +161,59 @@ service cloud.firestore {
         data.assignedByUid.matches('^[a-zA-Z0-9_\\-]+$') &&
         data.assignedByEmail is string &&
         data.assignedByEmail.size() >= 5 &&
+        data.assignedByEmail.size() <= 160 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPortalCustomUser(data, uid) {
+      return data.keys().hasAll([
+          'uid',
+          'username',
+          'displayName',
+          'role',
+          'office',
+          'notes',
+          'active',
+          'assignedByUid',
+          'assignedByEmail',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'username',
+          'displayName',
+          'role',
+          'office',
+          'notes',
+          'active',
+          'assignedByUid',
+          'assignedByEmail',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid is string &&
+        isValidId(data.uid) &&
+        data.uid == uid &&
+        data.username is string &&
+        data.username.size() >= 3 &&
+        data.username.size() <= 40 &&
+        data.username.matches('^[a-z0-9._\\-]{3,40}$') &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 120 &&
+        data.role is string &&
+        data.role in ['user', 'admin'] &&
+        data.office is string &&
+        data.office.size() <= 120 &&
+        data.notes is string &&
+        data.notes.size() <= 300 &&
+        data.active is bool &&
+        data.assignedByUid is string &&
+        isValidId(data.assignedByUid) &&
+        data.assignedByEmail is string &&
+        data.assignedByEmail.size() >= 3 &&
         data.assignedByEmail.size() <= 160 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -590,25 +661,23 @@ service cloud.firestore {
     // ---------------------------------------------------------
     match /portal_users/{userKey} {
       allow get: if isSignedIn() && isValidId(userKey) && (isOwnAccessDoc(userKey) || isAdmin());
-      allow list: if isVerifiedUser() && isAdmin();
+      allow list: if isAuthenticatedActor() && isAdmin();
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isAuthenticatedActor() &&
         isValidId(userKey) &&
         isValidPortalUserAccess(incoming(), userKey) &&
         incoming().assignedByUid == request.auth.uid &&
-        incoming().assignedByEmail == request.auth.token.email.lower() &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         isAdmin();
 
-      allow update: if isVerifiedUser() &&
+      allow update: if isAuthenticatedActor() &&
         isValidId(userKey) &&
         isValidPortalUserAccess(incoming(), userKey) &&
         incoming().email == existing().email &&
         incoming().assignedByUid == existing().assignedByUid &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        incoming().assignedByEmail == request.auth.token.email.lower() &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'displayName',
           'role',
@@ -620,9 +689,49 @@ service cloud.firestore {
         ]) &&
         isAdmin();
 
-      allow delete: if isVerifiedUser() &&
+      allow delete: if isAuthenticatedActor() &&
         isValidId(userKey) &&
         userKey != emailToDocId('dskoobar@gmail.com') &&
+        isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /portal_custom_users/{uid}
+    // ---------------------------------------------------------
+    match /portal_custom_users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAuthenticatedActor() && isAdmin();
+
+      allow create: if isAuthenticatedActor() &&
+        isValidId(uid) &&
+        isValidPortalCustomUser(incoming(), uid) &&
+        incoming().assignedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isAuthenticatedActor() &&
+        isValidId(uid) &&
+        isValidPortalCustomUser(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().username == existing().username &&
+        incoming().assignedByUid == existing().assignedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'role',
+          'office',
+          'notes',
+          'active',
+          'assignedByEmail',
+          'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isAuthenticatedActor() &&
+        isValidId(uid) &&
+        request.auth.uid != uid &&
         isAdmin();
     }
 
@@ -630,16 +739,16 @@ service cloud.firestore {
     // Collection: /portal_access_config/{configId}
     // ---------------------------------------------------------
     match /portal_access_config/{configId} {
-      allow get: if isVerifiedUser() && isValidId(configId) && configId == 'default' && isAdmin();
+      allow get: if isAuthenticatedActor() && isValidId(configId) && configId == 'default' && isAdmin();
       allow list: if false;
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isAuthenticatedActor() &&
         isValidId(configId) &&
         configId == 'default' &&
         isValidPortalAccessConfig(incoming()) &&
         isAdmin();
 
-      allow update: if isVerifiedUser() &&
+      allow update: if isAuthenticatedActor() &&
         isValidId(configId) &&
         configId == 'default' &&
         isValidPortalAccessConfig(incoming()) &&
@@ -662,13 +771,13 @@ service cloud.firestore {
         (resource == null || resource.data.visibility == 'public' || isAuthorizedPortalUser());
       allow list: if false;
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isAuthenticatedActor() &&
         isValidId(metaId) &&
         metaId == 'default' &&
         isValidPortalCatalogMeta(incoming()) &&
         isAdmin();
 
-      allow update: if isVerifiedUser() &&
+      allow update: if isAuthenticatedActor() &&
         isValidId(metaId) &&
         metaId == 'default' &&
         isValidPortalCatalogMeta(incoming()) &&
@@ -703,12 +812,12 @@ service cloud.firestore {
       allow get: if isValidId(portId) && (resource.data.visibility == 'public' || isAuthorizedPortalUser());
       allow list: if resource.data.visibility == 'public' || isAuthorizedPortalUser();
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isAuthenticatedActor() &&
         isValidId(portId) &&
         isValidPortalPort(incoming(), portId) &&
         isAdmin();
 
-      allow update: if isVerifiedUser() &&
+      allow update: if isAuthenticatedActor() &&
         isValidId(portId) &&
         isValidPortalPort(incoming(), portId) &&
         incoming().id == existing().id &&
@@ -717,7 +826,7 @@ service cloud.firestore {
         ]) &&
         isAdmin();
 
-      allow delete: if isVerifiedUser() && isValidId(portId) && isAdmin();
+      allow delete: if isAuthenticatedActor() && isValidId(portId) && isAdmin();
     }
 
     // ---------------------------------------------------------
@@ -727,12 +836,12 @@ service cloud.firestore {
       allow get: if isValidId(terminalId) && (resource.data.visibility == 'public' || isAuthorizedPortalUser());
       allow list: if resource.data.visibility == 'public' || isAuthorizedPortalUser();
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isAuthenticatedActor() &&
         isValidId(terminalId) &&
         isValidPortalTerminal(incoming(), terminalId) &&
         isAdmin();
 
-      allow update: if isVerifiedUser() &&
+      allow update: if isAuthenticatedActor() &&
         isValidId(terminalId) &&
         isValidPortalTerminal(incoming(), terminalId) &&
         incoming().id == existing().id &&
@@ -741,7 +850,7 @@ service cloud.firestore {
         ]) &&
         isAdmin();
 
-      allow delete: if isVerifiedUser() && isValidId(terminalId) && isAdmin();
+      allow delete: if isAuthenticatedActor() && isValidId(terminalId) && isAdmin();
     }
 
     // ---------------------------------------------------------
@@ -751,12 +860,12 @@ service cloud.firestore {
       allow get: if isValidId(subterminalId) && (resource.data.visibility == 'public' || isAuthorizedPortalUser());
       allow list: if resource.data.visibility == 'public' || isAuthorizedPortalUser();
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isAuthenticatedActor() &&
         isValidId(subterminalId) &&
         isValidPortalSubterminal(incoming(), subterminalId) &&
         isAdmin();
 
-      allow update: if isVerifiedUser() &&
+      allow update: if isAuthenticatedActor() &&
         isValidId(subterminalId) &&
         isValidPortalSubterminal(incoming(), subterminalId) &&
         incoming().id == existing().id &&
@@ -765,7 +874,7 @@ service cloud.firestore {
         ]) &&
         isAdmin();
 
-      allow delete: if isVerifiedUser() && isValidId(subterminalId) && isAdmin();
+      allow delete: if isAuthenticatedActor() && isValidId(subterminalId) && isAdmin();
     }
 
     // ---------------------------------------------------------
@@ -775,12 +884,12 @@ service cloud.firestore {
       allow get: if isValidId(clsId) && (resource.data.visibility == 'public' || isAuthorizedPortalUser());
       allow list: if resource.data.visibility == 'public' || isAuthorizedPortalUser();
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isAuthenticatedActor() &&
         isValidId(clsId) &&
         isValidPortalClsClient(incoming(), clsId) &&
         isAdmin();
 
-      allow update: if isVerifiedUser() &&
+      allow update: if isAuthenticatedActor() &&
         isValidId(clsId) &&
         isValidPortalClsClient(incoming(), clsId) &&
         incoming().id == existing().id &&
@@ -789,7 +898,7 @@ service cloud.firestore {
         ]) &&
         isAdmin();
 
-      allow delete: if isVerifiedUser() && isValidId(clsId) && clsId != 'cls-direct' && isAdmin();
+      allow delete: if isAuthenticatedActor() && isValidId(clsId) && clsId != 'cls-direct' && isAdmin();
     }
 
     // ---------------------------------------------------------
@@ -799,12 +908,12 @@ service cloud.firestore {
       allow get: if isValidId(tariffId) && (resource.data.isPublic == true || isAuthorizedPortalUser());
       allow list: if resource.data.isPublic == true || isAuthorizedPortalUser();
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isAuthenticatedActor() &&
         isValidId(tariffId) &&
         isValidPortalTariff(incoming(), tariffId) &&
         isAdmin();
 
-      allow update: if isVerifiedUser() &&
+      allow update: if isAuthenticatedActor() &&
         isValidId(tariffId) &&
         isValidPortalTariff(incoming(), tariffId) &&
         incoming().id == existing().id &&
@@ -835,7 +944,7 @@ service cloud.firestore {
         ]) &&
         isAdmin();
 
-      allow delete: if isVerifiedUser() && isValidId(tariffId) && isAdmin();
+      allow delete: if isAuthenticatedActor() && isValidId(tariffId) && isAdmin();
     }
 
     // ---------------------------------------------------------
@@ -845,12 +954,12 @@ service cloud.firestore {
       allow get: if isValidId(surchargeId) && (resource.data.visibility == 'public' || isAuthorizedPortalUser());
       allow list: if resource.data.visibility == 'public' || isAuthorizedPortalUser();
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isAuthenticatedActor() &&
         isValidId(surchargeId) &&
         isValidPortalSurcharge(incoming(), surchargeId) &&
         isAdmin();
 
-      allow update: if isVerifiedUser() &&
+      allow update: if isAuthenticatedActor() &&
         isValidId(surchargeId) &&
         isValidPortalSurcharge(incoming(), surchargeId) &&
         incoming().id == existing().id &&
@@ -859,7 +968,7 @@ service cloud.firestore {
         ]) &&
         isAdmin();
 
-      allow delete: if isVerifiedUser() && isValidId(surchargeId) && isAdmin();
+      allow delete: if isAuthenticatedActor() && isValidId(surchargeId) && isAdmin();
     }
 
     // ---------------------------------------------------------
@@ -869,12 +978,12 @@ service cloud.firestore {
       allow get: if isValidId(rateId) && (resource.data.visibility == 'public' || isAuthorizedPortalUser());
       allow list: if resource.data.visibility == 'public' || isAuthorizedPortalUser();
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isAuthenticatedActor() &&
         isValidId(rateId) &&
         isValidPortalPdaOpsRate(incoming(), rateId) &&
         isAdmin();
 
-      allow update: if isVerifiedUser() &&
+      allow update: if isAuthenticatedActor() &&
         isValidId(rateId) &&
         isValidPortalPdaOpsRate(incoming(), rateId) &&
         incoming().id == existing().id &&
@@ -883,26 +992,26 @@ service cloud.firestore {
         ]) &&
         isAdmin();
 
-      allow delete: if isVerifiedUser() && isValidId(rateId) && isAdmin();
+      allow delete: if isAuthenticatedActor() && isValidId(rateId) && isAdmin();
     }
 
     // ---------------------------------------------------------
     // Collection: /portal_pda_config/{configId}
     // ---------------------------------------------------------
     match /portal_pda_config/{configId} {
-      allow get: if isVerifiedUser() &&
+      allow get: if isAuthenticatedActor() &&
         isValidId(configId) &&
         configId == 'default' &&
         isAuthorizedPortalUser();
       allow list: if false;
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isAuthenticatedActor() &&
         isValidId(configId) &&
         configId == 'default' &&
         isValidPortalPdaConfig(incoming()) &&
         isAdmin();
 
-      allow update: if isVerifiedUser() &&
+      allow update: if isAuthenticatedActor() &&
         isValidId(configId) &&
         configId == 'default' &&
         isValidPortalPdaConfig(incoming()) &&
@@ -922,7 +1031,7 @@ service cloud.firestore {
         ]) &&
         isAdmin();
 
-      allow delete: if isVerifiedUser() &&
+      allow delete: if isAuthenticatedActor() &&
         isValidId(configId) &&
         configId == 'default' &&
         isAdmin();
@@ -932,22 +1041,22 @@ service cloud.firestore {
     // Collection: /portal_pda_records/{recordId}
     // ---------------------------------------------------------
     match /portal_pda_records/{recordId} {
-      allow get: if isVerifiedUser() &&
+      allow get: if isAuthenticatedActor() &&
         isValidId(recordId) &&
         resource.data.visibility == 'team' &&
         isAuthorizedPortalUser();
-      allow list: if isVerifiedUser() &&
+      allow list: if isAuthenticatedActor() &&
         resource.data.visibility == 'team' &&
         isAuthorizedPortalUser();
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isAuthenticatedActor() &&
         isValidId(recordId) &&
         isValidPortalPdaRecord(incoming(), recordId) &&
         incoming().createdByUid == request.auth.uid &&
         incoming().createdAt == request.time &&
         isAuthorizedPortalUser();
 
-      allow update: if isVerifiedUser() &&
+      allow update: if isAuthenticatedActor() &&
         isValidId(recordId) &&
         isValidPortalPdaRecord(incoming(), recordId) &&
         incoming().id == existing().id &&
@@ -1011,7 +1120,7 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if isVerifiedUser() &&
+      allow delete: if isAuthenticatedActor() &&
         isValidId(recordId) &&
         isAdmin();
     }

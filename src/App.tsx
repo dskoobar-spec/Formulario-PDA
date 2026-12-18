@@ -15,6 +15,7 @@ import {
 import {
   loginWithUsernamePassword,
   logoutCustomSession,
+  setCurrentCustomUserState,
   subscribeCustomAuthState,
   type CustomUserAccount,
 } from './lib/customAuth';
@@ -141,7 +142,7 @@ export default function App() {
     });
   }, []);
 
-  // Subscribe to Firebase Google Auth and resolve cloud RBAC role (Admin vs Usuario PDA)
+  // Subscribe to Firebase Auth (both Google & Admin-provisioned Username/Password) and resolve cloud RBAC role
   useEffect(() => {
     let active = true;
     const unsubscribe = subscribeGoogleAuthState((user) => {
@@ -151,6 +152,7 @@ export default function App() {
 
       if (!user) {
         setGoogleAuthorizedRole('public');
+        setCurrentCustomUserState(null);
         setCheckingAccess(false);
         return;
       }
@@ -161,6 +163,7 @@ export default function App() {
 
       if (isPrimaryAdmin) {
         setGoogleAuthorizedRole('admin');
+        setCurrentCustomUserState(null);
         setCheckingAccess(false);
         return;
       }
@@ -170,11 +173,15 @@ export default function App() {
         .then((resolved) => {
           if (!active) return;
           setGoogleAuthorizedRole(resolved.role);
+          setCurrentCustomUserState(
+            resolved.authorized && resolved.customAccount ? resolved.customAccount : null
+          );
         })
         .catch((err) => {
           if (!active) return;
           console.error('Error resolving cloud role:', err);
           setGoogleAuthorizedRole('public');
+          setCurrentCustomUserState(null);
         })
         .finally(() => {
           if (active) setCheckingAccess(false);
@@ -259,7 +266,7 @@ export default function App() {
     let unsubPdaConfig: (() => void) | null = null;
     let unsubPdaRecords: (() => void) | null = null;
 
-    if (authUser && !customUser) {
+    if (authUser) {
       unsubPdaConfig = subscribeCloudPdaConfig((remoteCfg) => {
         if (!active || !remoteCfg) return;
         setPdaConfig(remoteCfg);
@@ -297,9 +304,7 @@ export default function App() {
 
   async function handleCredentialsSignIn(username: string, password: string) {
     const loggedIn = await loginWithUsernamePassword(username, password);
-    if (authUser) {
-      await signOutGoogleWorkspace().catch(() => {});
-    }
+    setGoogleAuthorizedRole(loggedIn.role);
     showToast(`Bienvenido, ${loggedIn.displayName}.`);
   }
 

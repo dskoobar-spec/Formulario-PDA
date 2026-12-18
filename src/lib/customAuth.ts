@@ -1,4 +1,34 @@
-import { getCurrentFirebaseUser } from './googleAuth';
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+} from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+} from 'firebase/firestore';
+import {
+  firestoreDb,
+  handleFirestoreError,
+  OperationType,
+} from './firebaseAccess';
+import {
+  firebaseAuth,
+  getCurrentFirebaseUser,
+  getFirebaseAuthErrorCode,
+  getSecondaryProvisionAuth,
+  isEmailPasswordDisabledError,
+} from './googleAuth';
 
 export type CustomUserRole = 'user' | 'admin';
 
@@ -16,10 +46,10 @@ export interface CustomUserAccount {
   lastLoginAt: string | null;
 }
 
+export const CUSTOM_USER_EMAIL_DOMAIN = 'users.iss-pda.app';
 const USERNAME_PATTERN = /^[a-z0-9._-]{3,40}$/;
 
-// Strictly in-memory session storage (never persisted in localStorage or sessionStorage)
-let currentCustomToken: string | null = null;
+// In-memory state synchronized with Firebase Auth + Firestore /portal_custom_users/{uid}
 let currentCustomUser: CustomUserAccount | null = null;
 const listeners = new Set<(user: CustomUserAccount | null) => void>();
 
@@ -27,6 +57,11 @@ function notifyListeners() {
   for (const listener of listeners) {
     listener(currentCustomUser);
   }
+}
+
+export function setCurrentCustomUserState(user: CustomUserAccount | null): void {
+  currentCustomUser = user;
+  notifyListeners();
 }
 
 export function normalizeUsernameInput(raw: string): string {
@@ -38,6 +73,16 @@ export function normalizeUsernameInput(raw: string): string {
 
 export function isValidUsernameInput(username: string): boolean {
   return USERNAME_PATTERN.test(normalizeUsernameInput(username));
+}
+
+export function usernameToInternalEmail(usernameOrEmail: string): string {
+  const clean = normalizeUsernameInput(usernameOrEmail);
+  if (clean.includes('@')) return clean;
+  return `${clean}@${CUSTOM_USER_EMAIL_DOMAIN}`;
+}
+
+export function isInternalCustomUserEmail(email: string | null | undefined): boolean {
+  return Boolean(email && email.trim().toLowerCase().endsWith(`@${CUSTOM_USER_EMAIL_DOMAIN}`));
 }
 
 export function generateSuggestedPassword(length = 10): string {
@@ -61,10 +106,6 @@ export function getCurrentCustomUser(): CustomUserAccount | null {
   return currentCustomUser;
 }
 
-export function getCustomSessionToken(): string | null {
-  return currentCustomToken;
-}
-
 export function subscribeCustomAuthState(
   listener: (user: CustomUserAccount | null) => void
 ): () => void {
@@ -76,18 +117,13 @@ export function subscribeCustomAuthState(
 }
 
 /**
- * Returns the active Authorization Bearer header for Express API calls:
- * 1) In-memory custom username/password session token if signed in via credentials
- * 2) Fresh Firebase ID Token if signed in via Google
+ * Returns the active Authorization Bearer header for optional Express API calls
+ * using the fresh Firebase ID Token (works for both Google and custom Firebase Auth users).
  */
 export async function getActiveAuthHeaders(
   extra?: Record<string, string>
 ): Promise<Record<string, string>> {
   const headers: Record<string, string> = { ...(extra || {}) };
-  if (currentCustomToken) {
-    headers.Authorization = `Bearer ${currentCustomToken}`;
-    return headers;
-  }
   const fbUser = getCurrentFirebaseUser();
   if (fbUser) {
     try {
@@ -96,24 +132,62 @@ export async function getActiveAuthHeaders(
         headers.Authorization = `Bearer ${idToken}`;
       }
     } catch {
-      // Ignore if token refresh fails transiently
+      // Ignore transient token refresh failures
     }
   }
   return headers;
 }
 
-async function parseJsonOrThrow<T>(res: Response): Promise<T> {
-  const contentType = (res.headers.get('content-type') || '').toLowerCase();
-  if (!contentType.includes('application/json')) {
-    throw new Error(
-      'El acceso con usuario y contraseña requiere el servidor de la aplicación activo.'
-    );
+function timestampToIso(val: unknown): string {
+  if (val instanceof Timestamp) {
+    return val.toDate().toISOString();
   }
-  const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
-  if (!res.ok) {
-    throw new Error(data.error || `Error de autenticación (${res.status}).`);
+  if (
+    val &&
+    typeof val === 'object' &&
+    'toDate' in val &&
+    typeof (val as { toDate: () => Date }).toDate === 'function'
+  ) {
+    return (val as { toDate: () => Date }).toDate().toISOString();
   }
-  return data;
+  if (typeof val === 'string' && val.trim()) return val;
+  return new Date().toISOString();
+}
+
+function mapCustomUserDoc(id: string, data: Record<string, unknown>): CustomUserAccount {
+  return {
+    id,
+    username: normalizeUsernameInput(String(data.username || '')),
+    displayName: String(data.displayName || ''),
+    role: data.role === 'admin' ? 'admin' : 'user',
+    office: String(data.office || ''),
+    notes: String(data.notes || ''),
+    active: Boolean(data.active),
+    createdBy: String(data.assignedByEmail || ''),
+    createdAt: timestampToIso(data.createdAt),
+    updatedAt: timestampToIso(data.updatedAt),
+    lastLoginAt: null,
+  };
+}
+
+function makeEmailPasswordDisabledError(): Error {
+  const err = new Error(
+    'Para usar usuarios con contraseña en la nube, activa el proveedor "Correo electrónico/contraseña" una sola vez en Firebase Console → Authentication → Sign-in method. (FIREBASE_EMAIL_PASSWORD_DISABLED)'
+  ) as Error & { code?: string };
+  err.code = 'auth/operation-not-allowed';
+  return err;
+}
+
+export async function fetchCustomUserProfileByUid(uid: string): Promise<CustomUserAccount | null> {
+  if (!uid) return null;
+  const path = `portal_custom_users/${uid}`;
+  try {
+    const snap = await getDoc(doc(firestoreDb, 'portal_custom_users', uid));
+    if (!snap.exists()) return null;
+    return mapCustomUserDoc(snap.id, snap.data() as Record<string, unknown>);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
 }
 
 export async function loginWithUsernamePassword(
@@ -125,42 +199,63 @@ export async function loginWithUsernamePassword(
     throw new Error('Ingresa tu usuario y contraseña.');
   }
 
-  const res = await fetch('/api/auth/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: cleanUser, password }),
-  });
+  const internalEmail = usernameToInternalEmail(cleanUser);
 
-  const data = await parseJsonOrThrow<{ token: string; user: CustomUserAccount }>(res);
-  currentCustomToken = data.token;
-  currentCustomUser = data.user;
-  notifyListeners();
-  return data.user;
-}
+  try {
+    const cred = await signInWithEmailAndPassword(firebaseAuth, internalEmail, password);
+    const profile = await fetchCustomUserProfileByUid(cred.user.uid);
 
-export async function logoutCustomSession(): Promise<void> {
-  const token = currentCustomToken;
-  currentCustomToken = null;
-  currentCustomUser = null;
-  notifyListeners();
-
-  if (token) {
-    try {
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-    } catch {
-      // Best-effort server token revocation
+    if (!profile || !profile.active) {
+      await signOut(firebaseAuth).catch(() => {});
+      setCurrentCustomUserState(null);
+      throw new Error(
+        'Tu cuenta está suspendida o fue eliminada. Contacta al Administrador.'
+      );
     }
+
+    setCurrentCustomUserState(profile);
+    return profile;
+  } catch (err) {
+    if (isEmailPasswordDisabledError(err)) {
+      throw makeEmailPasswordDisabledError();
+    }
+    const code = getFirebaseAuthErrorCode(err);
+    if (
+      code === 'auth/invalid-credential' ||
+      code === 'auth/wrong-password' ||
+      code === 'auth/user-not-found' ||
+      code === 'auth/invalid-email'
+    ) {
+      throw new Error('Usuario o contraseña incorrectos. Verifica los datos con el Administrador.');
+    }
+    if (code === 'auth/too-many-requests') {
+      throw new Error('Demasiados intentos fallidos. Espera unos minutos e intenta nuevamente.');
+    }
+    if (code === 'auth/user-disabled') {
+      throw new Error('Esta cuenta fue deshabilitada. Contacta al Administrador.');
+    }
+    if (code === 'auth/network-request-failed') {
+      throw new Error('Sin conexión a internet para validar tu acceso.');
+    }
+    throw err instanceof Error
+      ? err
+      : new Error('No se pudo iniciar sesión. Verifica tu usuario y contraseña.');
   }
 }
 
+export async function logoutCustomSession(): Promise<void> {
+  setCurrentCustomUserState(null);
+}
+
 export async function listCustomUsers(): Promise<CustomUserAccount[]> {
-  const headers = await getActiveAuthHeaders();
-  const res = await fetch('/api/auth/users', { headers });
-  const data = await parseJsonOrThrow<{ users: CustomUserAccount[] }>(res);
-  return data.users;
+  const path = 'portal_custom_users';
+  try {
+    const q = query(collection(firestoreDb, path), orderBy('username', 'asc'), limit(200));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => mapCustomUserDoc(d.id, d.data() as Record<string, unknown>));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
 }
 
 export async function createCustomUser(input: {
@@ -171,65 +266,158 @@ export async function createCustomUser(input: {
   office?: string;
   notes?: string;
 }): Promise<CustomUserAccount> {
-  const headers = await getActiveAuthHeaders({ 'Content-Type': 'application/json' });
-  const res = await fetch('/api/auth/users', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      username: normalizeUsernameInput(input.username),
-      password: input.password,
-      displayName: input.displayName.trim(),
-      role: input.role,
-      office: (input.office || '').trim(),
-      notes: (input.notes || '').trim(),
-    }),
-  });
-  const data = await parseJsonOrThrow<{ user: CustomUserAccount }>(res);
-  return data.user;
+  const actingAdmin = getCurrentFirebaseUser();
+  if (!actingAdmin || !actingAdmin.uid) {
+    throw new Error('Debe iniciar sesión como Administrador para crear usuarios.');
+  }
+
+  const cleanUser = normalizeUsernameInput(input.username);
+  if (!isValidUsernameInput(cleanUser)) {
+    throw new Error(
+      'El usuario debe tener entre 3 y 40 caracteres (solo letras minúsculas, números, punto, guion o guion bajo).'
+    );
+  }
+  if (!input.password || input.password.length < 6 || input.password.length > 128) {
+    throw new Error('La contraseña debe tener al menos 6 caracteres.');
+  }
+  const cleanName = String(input.displayName || '').trim().slice(0, 120);
+  if (!cleanName) {
+    throw new Error('Ingresa el nombre completo del usuario.');
+  }
+
+  const cleanOffice = String(input.office || '').trim().slice(0, 120);
+  const cleanNotes = String(input.notes || '').trim().slice(0, 300);
+  const cleanRole: CustomUserRole = input.role === 'admin' ? 'admin' : 'user';
+  const adminActorLabel = (actingAdmin.email || currentCustomUser?.username || 'admin')
+    .trim()
+    .toLowerCase()
+    .slice(0, 160);
+
+  const internalEmail = usernameToInternalEmail(cleanUser);
+  const provisionAuth = getSecondaryProvisionAuth();
+
+  let newUid: string;
+  try {
+    const createdCred = await createUserWithEmailAndPassword(
+      provisionAuth,
+      internalEmail,
+      input.password
+    );
+    newUid = createdCred.user.uid;
+  } catch (err) {
+    if (isEmailPasswordDisabledError(err)) {
+      throw makeEmailPasswordDisabledError();
+    }
+    const code = getFirebaseAuthErrorCode(err);
+    if (code === 'auth/email-already-in-use') {
+      throw new Error(
+        `El usuario "${cleanUser}" ya existe en el sistema. Usa otro nombre de usuario (ej. ${cleanUser}2) o reactívalo en la lista.`
+      );
+    }
+    if (code === 'auth/weak-password') {
+      throw new Error('La contraseña es muy débil. Usa al menos 6 caracteres.');
+    }
+    throw err instanceof Error ? err : new Error('No se pudo registrar el usuario en la nube.');
+  } finally {
+    await signOut(provisionAuth).catch(() => {});
+  }
+
+  const docRef = doc(firestoreDb, 'portal_custom_users', newUid);
+  const path = `portal_custom_users/${newUid}`;
+  try {
+    await setDoc(docRef, {
+      uid: newUid,
+      username: cleanUser,
+      displayName: cleanName,
+      role: cleanRole,
+      office: cleanOffice,
+      notes: cleanNotes,
+      active: true,
+      assignedByUid: actingAdmin.uid,
+      assignedByEmail: adminActorLabel,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    const freshSnap = await getDoc(docRef);
+    return mapCustomUserDoc(freshSnap.id, (freshSnap.data() || {}) as Record<string, unknown>);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
 }
 
 export async function updateCustomUser(
-  id: string,
+  uid: string,
   patch: {
     displayName?: string;
     role?: CustomUserRole;
     office?: string;
     notes?: string;
     active?: boolean;
-    password?: string;
   }
 ): Promise<CustomUserAccount> {
-  const headers = await getActiveAuthHeaders({ 'Content-Type': 'application/json' });
-  const res = await fetch(`/api/auth/users/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    headers,
-    body: JSON.stringify(patch),
-  });
-  const data = await parseJsonOrThrow<{ user: CustomUserAccount }>(res);
-  return data.user;
+  const actingAdmin = getCurrentFirebaseUser();
+  if (!actingAdmin || !actingAdmin.uid) {
+    throw new Error('Debe iniciar sesión como Administrador.');
+  }
+
+  const adminActorLabel = (actingAdmin.email || currentCustomUser?.username || 'admin')
+    .trim()
+    .toLowerCase()
+    .slice(0, 160);
+
+  const docRef = doc(firestoreDb, 'portal_custom_users', uid);
+  const path = `portal_custom_users/${uid}`;
+
+  const updatePayload: Record<string, unknown> = {
+    assignedByEmail: adminActorLabel,
+    updatedAt: serverTimestamp(),
+  };
+
+  if (patch.displayName !== undefined) {
+    const clean = patch.displayName.trim().slice(0, 120);
+    if (!clean) throw new Error('El nombre no puede quedar vacío.');
+    updatePayload.displayName = clean;
+  }
+  if (patch.role !== undefined) {
+    updatePayload.role = patch.role === 'admin' ? 'admin' : 'user';
+  }
+  if (patch.office !== undefined) {
+    updatePayload.office = patch.office.trim().slice(0, 120);
+  }
+  if (patch.notes !== undefined) {
+    updatePayload.notes = patch.notes.trim().slice(0, 300);
+  }
+  if (patch.active !== undefined) {
+    updatePayload.active = Boolean(patch.active);
+  }
+
+  try {
+    await updateDoc(docRef, updatePayload);
+    const freshSnap = await getDoc(docRef);
+    return mapCustomUserDoc(freshSnap.id, (freshSnap.data() || {}) as Record<string, unknown>);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
 }
 
-export async function deleteCustomUser(id: string): Promise<void> {
-  const headers = await getActiveAuthHeaders();
-  const res = await fetch(`/api/auth/users/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-    headers,
-  });
-  await parseJsonOrThrow<{ deleted: boolean }>(res);
+export async function deleteCustomUser(uid: string): Promise<void> {
+  const actingAdmin = getCurrentFirebaseUser();
+  if (!actingAdmin || !actingAdmin.uid) {
+    throw new Error('Debe iniciar sesión como Administrador.');
+  }
+  if (actingAdmin.uid === uid) {
+    throw new Error('No puedes eliminar tu propia sesión activa.');
+  }
+  const path = `portal_custom_users/${uid}`;
+  try {
+    await deleteDoc(doc(firestoreDb, 'portal_custom_users', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
 }
 
 export async function syncGoogleRoleMirrorToServer(
-  users: Array<{ email: string; role: CustomUserRole; active: boolean }>
+  _users: Array<{ email: string; role: CustomUserRole; active: boolean }>
 ): Promise<void> {
-  try {
-    const headers = await getActiveAuthHeaders({ 'Content-Type': 'application/json' });
-    if (!headers.Authorization) return;
-    await fetch('/api/auth/google-roles/sync', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ users }),
-    });
-  } catch {
-    // Non-blocking best-effort mirror for assigned Google admins
-  }
+  // No longer needed — custom users are stored and verified natively in Firebase Auth + Firestore
 }

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
+  Copy,
   Database,
   Download,
   ExternalLink,
@@ -11,11 +13,14 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { PRIMARY_ADMIN_EMAIL } from '../lib/accessLinks';
 import type { AccessRole } from '../lib/types';
 import {
   formatGoogleAuthError,
   getCachedGoogleAccessToken,
   getCurrentFirebaseUser,
+  getGoogleCloudAudienceUrl,
+  isGoogleVerificationBlockedError,
   signInWithGoogleWorkspace,
 } from '../lib/googleAuth';
 import {
@@ -100,6 +105,8 @@ export function PdaSaveDriveModal({
   const [folders, setFolders] = useState<DriveFileItem[]>([]);
   const [loadingFolders, setLoadingFolders] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [oauth403Blocked, setOauth403Blocked] = useState(false);
+  const [copiedEmail, setCopiedEmail] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -109,6 +116,8 @@ export function PdaSaveDriveModal({
     setAccessToken(getCachedGoogleAccessToken());
     setUserEmail(getCurrentFirebaseUser()?.email ?? null);
     setErrorMsg(null);
+    setOauth403Blocked(false);
+    setCopiedEmail(false);
     setShowSheetBrowser(false);
     setShowFolderBrowser(false);
   }, [open, initialMasterSheetUrl, initialFolderUrl, initialFolderName]);
@@ -120,16 +129,28 @@ export function PdaSaveDriveModal({
     extractDriveFolderId(folderUrl) ||
     (/^[a-zA-Z0-9-_]{18,}$/.test(folderUrl.trim()) ? folderUrl.trim() : null);
 
+  async function handleCopyEmail() {
+    try {
+      await navigator.clipboard.writeText(PRIMARY_ADMIN_EMAIL);
+      setCopiedEmail(true);
+      setTimeout(() => setCopiedEmail(false), 2000);
+    } catch {
+      // Email is already shown inline
+    }
+  }
+
   async function handleGoogleSignIn(): Promise<string | null> {
     setSigningIn(true);
     setErrorMsg(null);
+    setOauth403Blocked(false);
     try {
       const session = await signInWithGoogleWorkspace();
       setAccessToken(session.accessToken);
       setUserEmail(session.user.email ?? session.user.displayName ?? 'Cuenta Google');
       return session.accessToken;
     } catch (err) {
-      setErrorMsg(formatGoogleAuthError(err));
+      setOauth403Blocked(isGoogleVerificationBlockedError(err));
+      setErrorMsg(formatGoogleAuthError(err, { isWorkspaceOAuth: true }));
       return null;
     } finally {
       setSigningIn(false);
@@ -598,8 +619,43 @@ export function PdaSaveDriveModal({
           </div>
 
           {errorMsg && (
-            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200">
-              {errorMsg}
+            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200 space-y-2.5">
+              <div>{errorMsg}</div>
+              {oauth403Blocked && (
+                <div className="rounded-lg border border-white/15 bg-[#070B10] p-3 text-[#E2E8F0] space-y-2">
+                  <div className="font-bold text-white">
+                    Solución rápida para Error 403 (Google Drive / Sheets):
+                  </div>
+                  <p className="text-[11px] text-[#94A3B8] leading-relaxed">
+                    Agrega <span className="font-mono text-[#2DD4BF]">{PRIMARY_ADMIN_EMAIL}</span> en{' '}
+                    <strong className="text-white">Google Cloud Console → Público → Usuarios de prueba (Test users)</strong>. Mientras tanto, puedes usar{' '}
+                    <strong className="text-white">&ldquo;Guardar en App + PDF&rdquo;</strong> abajo de inmediato sin conectar Google Drive.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyEmail()}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-[#131E2E] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#1C2C42] cursor-pointer"
+                    >
+                      {copiedEmail ? (
+                        <Check className="h-3.5 w-3.5 text-[#2DD4BF]" aria-hidden="true" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5 text-[#C6A15B]" aria-hidden="true" />
+                      )}
+                      {copiedEmail ? 'Correo copiado' : `Copiar ${PRIMARY_ADMIN_EMAIL}`}
+                    </button>
+                    <a
+                      href={getGoogleCloudAudienceUrl()}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#C6A15B] px-3 py-1.5 text-[11px] font-semibold text-[#070B10] hover:bg-[#D5B26E]"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      Abrir Google Cloud Console (Usuarios de prueba)
+                    </a>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

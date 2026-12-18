@@ -99,7 +99,9 @@ function tsToIso(val: unknown): string {
 
 function requireVerifiedUid(): string | null {
   const user = firebaseAuth.currentUser;
-  if (!user || !user.uid || !user.emailVerified) return null;
+  const email = (user?.email || '').trim().toLowerCase();
+  const isCustomAccount = email.endsWith('@users.iss-pda.app');
+  if (!user || !user.uid || (!user.emailVerified && !isCustomAccount)) return null;
   return sanitizeCloudId(user.uid, 'uid');
 }
 

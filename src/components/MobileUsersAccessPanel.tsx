@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth';
 import {
   Check,
   Copy,
+  ExternalLink,
   Eye,
   EyeOff,
   KeyRound,
@@ -20,6 +21,10 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import {
+  getFirebaseAuthProvidersUrl,
+  isEmailPasswordDisabledError,
+} from '../lib/googleAuth';
 import {
   createCustomUser,
   deleteCustomUser,
@@ -87,11 +92,6 @@ export function MobileUsersAccessPanel({
   const [newNotes, setNewNotes] = useState('');
   const [freshCreds, setFreshCreds] = useState<FreshCredentialsBanner | null>(null);
 
-  // Inline password reset state
-  const [resetTargetId, setResetTargetId] = useState<string | null>(null);
-  const [resetPasswordValue, setResetPasswordValue] = useState('');
-  const [showResetPassword, setShowResetPassword] = useState(true);
-
   // Google Email Accounts state (Firestore)
   const [googleUsers, setGoogleUsers] = useState<PortalUserAccessRecord[]>([]);
   const [loadingGoogle, setLoadingGoogle] = useState(true);
@@ -104,6 +104,7 @@ export function MobileUsersAccessPanel({
   const [busy, setBusy] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [needsEmailPasswordSetup, setNeedsEmailPasswordSetup] = useState(false);
 
   const loadCustomAccounts = useCallback(async () => {
     setLoadingCustom(true);
@@ -195,11 +196,12 @@ export function MobileUsersAccessPanel({
     }
   }
 
-  // ---------------- Custom Username/Password Handlers ----------------
+  // ---------------- Custom Username/Password Handlers (Firebase Auth + Firestore) ----------------
   async function handleCreateCustomUser(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
+    setNeedsEmailPasswordSetup(false);
     try {
       const created = await createCustomUser({
         username: newUsername,
@@ -225,9 +227,16 @@ export function MobileUsersAccessPanel({
       setNewRole('user');
       setNewOffice('');
       setNewNotes('');
-      onNotify(`Usuario "${created.username}" creado. Ya puedes compartirle su acceso.`);
+      onNotify(`Usuario "${created.username}" creado en la nube. Ya puedes compartirle su acceso.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo crear el usuario.');
+      if (isEmailPasswordDisabledError(err)) {
+        setNeedsEmailPasswordSetup(true);
+        setError(
+          'Falta un paso de 10 segundos: activa "Correo electrónico/contraseña" en Firebase Console → Authentication → Sign-in method para poder crear usuarios con contraseña.'
+        );
+      } else {
+        setError(err instanceof Error ? err.message : 'No se pudo crear el usuario.');
+      }
     } finally {
       setBusy(false);
     }
@@ -264,33 +273,6 @@ export function MobileUsersAccessPanel({
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo actualizar el estado.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleSavePasswordReset(u: CustomUserAccount) {
-    if (resetPasswordValue.length < 6) {
-      setError('La nueva contraseña debe tener al menos 6 caracteres.');
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const updated = await updateCustomUser(u.id, { password: resetPasswordValue });
-      setCustomUsers((prev) => prev.map((row) => (row.id === u.id ? updated : row)));
-      setFreshCreds({
-        username: updated.username,
-        password: resetPasswordValue,
-        displayName: updated.displayName,
-        role: updated.role,
-        isReset: true,
-      });
-      setResetTargetId(null);
-      setResetPasswordValue('');
-      onNotify(`Contraseña actualizada para "${updated.username}".`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo cambiar la contraseña.');
     } finally {
       setBusy(false);
     }
@@ -474,8 +456,21 @@ export function MobileUsersAccessPanel({
       </div>
 
       {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700 break-words">
-          {error}
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700 break-words space-y-2.5">
+          <div>{error}</div>
+          {needsEmailPasswordSetup && (
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              <a
+                href={getFirebaseAuthProvidersUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[36px] px-3 rounded-lg bg-[#072146] text-white text-xs font-bold inline-flex items-center gap-1.5 hover:bg-[#0B2E5E]"
+              >
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                Abrir Firebase Console (Activar Correo/Contraseña)
+              </a>
+            </div>
+          )}
         </div>
       )}
 
@@ -762,7 +757,6 @@ export function MobileUsersAccessPanel({
                 {customUsers.map((u) => {
                   const directUrl = buildUsernameShareLink(shareBaseUrl, u.username);
                   const isOwnCustomAccount = Boolean(customUser && customUser.id === u.id);
-                  const isResetting = resetTargetId === u.id;
 
                   return (
                     <div
@@ -795,15 +789,6 @@ export function MobileUsersAccessPanel({
                               {[u.office, u.notes].filter(Boolean).join(' · ')}
                             </div>
                           )}
-                          {u.lastLoginAt && (
-                            <div className="text-[11px] text-[#94A3B8] mt-0.5">
-                              Último ingreso:{' '}
-                              {new Date(u.lastLoginAt).toLocaleString('es-MX', {
-                                dateStyle: 'short',
-                                timeStyle: 'short',
-                              })}
-                            </div>
-                          )}
                         </div>
                       </div>
 
@@ -825,24 +810,6 @@ export function MobileUsersAccessPanel({
                             <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                           )}
                           {copiedKey === `cu-${u.id}` ? 'Copiada' : 'Copiar liga'}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (isResetting) {
-                              setResetTargetId(null);
-                              setResetPasswordValue('');
-                            } else {
-                              setResetTargetId(u.id);
-                              setResetPasswordValue('');
-                              setShowResetPassword(true);
-                            }
-                          }}
-                          className="min-h-[38px] px-3 rounded-xl border border-[#E2E8F0] bg-white text-[#072146] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#F8FAFC] whitespace-nowrap cursor-pointer"
-                        >
-                          <KeyRound className="h-3.5 w-3.5 text-[#1973B8]" aria-hidden="true" />
-                          {isResetting ? 'Cancelar' : 'Cambiar clave'}
                         </button>
 
                         {!isOwnCustomAccount && (
@@ -886,53 +853,6 @@ export function MobileUsersAccessPanel({
                           </>
                         )}
                       </div>
-
-                      {/* Inline Password Reset Form */}
-                      {isResetting && (
-                        <div className="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-3 flex flex-col sm:flex-row gap-2">
-                          <div className="relative flex-1">
-                            <input
-                              type={showResetPassword ? 'text' : 'password'}
-                              value={resetPasswordValue}
-                              onChange={(e) => setResetPasswordValue(e.target.value)}
-                              placeholder="Nueva contraseña (mín. 6 caracteres)"
-                              className={`${inputBase} font-mono pr-10`}
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setShowResetPassword((p) => !p)}
-                              aria-label="Mostrar u ocultar nueva contraseña"
-                              className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-[#64748B] cursor-pointer"
-                            >
-                              {showResetPassword ? (
-                                <EyeOff className="h-4 w-4" aria-hidden="true" />
-                              ) : (
-                                <Eye className="h-4 w-4" aria-hidden="true" />
-                              )}
-                            </button>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setResetPasswordValue(generateSuggestedPassword(10));
-                              setShowResetPassword(true);
-                            }}
-                            className="min-h-[44px] px-3 rounded-xl border border-[#CBD5E1] bg-white text-[#072146] text-xs font-bold inline-flex items-center justify-center gap-1 hover:bg-[#EBF5FF] whitespace-nowrap cursor-pointer"
-                          >
-                            <Sparkles className="h-3.5 w-3.5 text-[#1973B8]" aria-hidden="true" />
-                            Generar
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleSavePasswordReset(u)}
-                            className="min-h-[44px] px-4 rounded-xl bg-[#072146] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:bg-[#0B2E5E] disabled:opacity-60 whitespace-nowrap cursor-pointer"
-                          >
-                            <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                            Guardar clave
-                          </button>
-                        </div>
-                      )}
                     </div>
                   );
                 })}

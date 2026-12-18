@@ -16,10 +16,12 @@ import {
   UserCheck,
 } from 'lucide-react';
 import appInchcapeLogo from '../assets/images/inchcape_logo_nav.png';
-import { normalizeUsernameInput } from '../lib/customAuth';
+import { isInternalCustomUserEmail, normalizeUsernameInput } from '../lib/customAuth';
 import {
   formatGoogleAuthError,
-  getFirebaseProjectId,
+  getFirebaseAuthorizedDomainsUrl,
+  getFirebaseAuthProvidersUrl,
+  isEmailPasswordDisabledError,
   isUnauthorizedDomainError,
 } from '../lib/googleAuth';
 import { OFFICIAL_PDA_LOGO_DATA_URI } from '../lib/pdaBrandAssets';
@@ -60,6 +62,7 @@ export function MobileAccessGate({
   const [busyMode, setBusyMode] = useState<'none' | 'credentials' | 'google'>('none');
   const [error, setError] = useState<string | null>(null);
   const [unauthorizedHost, setUnauthorizedHost] = useState<string | null>(null);
+  const [needsEmailPasswordProvider, setNeedsEmailPasswordProvider] = useState(false);
   const [copiedHost, setCopiedHost] = useState(false);
 
   const isAdminOnlyRequest = requestedView === 'admin';
@@ -79,14 +82,22 @@ export function MobileAccessGate({
     setBusyMode('credentials');
     setError(null);
     setUnauthorizedHost(null);
+    setNeedsEmailPasswordProvider(false);
     try {
       await onCredentialsSignIn(cleanUser, password);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'No se pudo iniciar sesión. Verifica tu usuario y contraseña.'
-      );
+      if (isEmailPasswordDisabledError(err)) {
+        setNeedsEmailPasswordProvider(true);
+        setError(
+          'El proveedor "Correo electrónico/contraseña" aún no está activado en Firebase Authentication. Actívalo en Firebase Console → Sign-in method para usar usuarios con contraseña.'
+        );
+      } else {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'No se pudo iniciar sesión. Verifica tu usuario y contraseña.'
+        );
+      }
     } finally {
       setBusyMode('none');
     }
@@ -96,6 +107,7 @@ export function MobileAccessGate({
     setBusyMode('google');
     setError(null);
     setUnauthorizedHost(null);
+    setNeedsEmailPasswordProvider(false);
     try {
       await onSignIn(inviteEmail, forceSelectAccount);
     } catch (err) {
@@ -108,12 +120,8 @@ export function MobileAccessGate({
     }
   }
 
-  const firebaseAuthSettingsUrl = (() => {
-    const projectId = getFirebaseProjectId();
-    return projectId
-      ? `https://console.firebase.google.com/project/${encodeURIComponent(projectId)}/authentication/settings`
-      : 'https://console.firebase.google.com/';
-  })();
+  const firebaseAuthSettingsUrl = getFirebaseAuthorizedDomainsUrl();
+  const firebaseAuthProvidersUrl = getFirebaseAuthProvidersUrl();
 
   async function handleCopyHost() {
     if (!unauthorizedHost) return;
@@ -195,7 +203,9 @@ export function MobileAccessGate({
                   <p className="text-xs text-[#64748B] mt-1 leading-relaxed">
                     Sesión iniciada como{' '}
                     <span className="font-mono font-semibold text-[#072146]">
-                      {authUser?.email}
+                      {isInternalCustomUserEmail(authUser?.email)
+                        ? `@${(authUser?.email || '').split('@')[0]}`
+                        : authUser?.email}
                     </span>
                     .
                   </p>
@@ -295,6 +305,19 @@ export function MobileAccessGate({
                       >
                         <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                         Abrir Firebase Console
+                      </a>
+                    </div>
+                  )}
+                  {needsEmailPasswordProvider && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <a
+                        href={firebaseAuthProvidersUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[34px] px-2.5 rounded-lg bg-[#072146] text-white text-[11px] font-bold inline-flex items-center gap-1.5 hover:bg-[#0B2E5E]"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                        Activar Correo/Contraseña en Firebase Console
                       </a>
                     </div>
                   )}

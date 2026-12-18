@@ -76,6 +76,88 @@
         "updatedAt"
       ]
     },
+    "PortalCustomUser": {
+      "title": "PortalCustomUser",
+      "description": "Admin-provisioned direct username/password account backed by Firebase Email/Password Auth, keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the provisioned user."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9._\\-]{3,40}$",
+          "description": "Short lowercase login username assigned by the administrator."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Full display name of the user."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "admin"],
+          "description": "Assigned RBAC role: user or admin."
+        },
+        "office": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Port office or department."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional administrative notes."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this account is currently enabled."
+        },
+        "assignedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the administrator who created this user."
+        },
+        "assignedByEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Email or username label of the administrator who created or updated this user."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest account update."
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "displayName",
+        "role",
+        "office",
+        "notes",
+        "active",
+        "assignedByUid",
+        "assignedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "PortalAccessConfig": {
       "title": "PortalAccessConfig",
       "description": "Global administrator configuration for shareable portal base URLs.",
@@ -413,6 +495,10 @@
     "/portal_users/{userKey}": {
       "schema": { "$ref": "#/entities/PortalUserAccess" },
       "description": "Cloud directory of assigned portal users and admins. Readable by Admins or the matching verified email owner; writable only by verified Admins."
+    },
+    "/portal_custom_users/{uid}": {
+      "schema": { "$ref": "#/entities/PortalCustomUser" },
+      "description": "Cloud directory of admin-provisioned direct username/password accounts keyed by Firebase Auth UID. Readable by Admins or the account owner; writable only by Admins."
     },
     "/portal_access_config/{configId}": {
       "schema": { "$ref": "#/entities/PortalAccessConfig" },

@@ -4,22 +4,28 @@ import {
   AlertTriangle,
   ArrowDownToLine,
   ArrowUpFromLine,
+  Check,
   CheckCircle2,
+  Copy,
   ExternalLink,
   FileSpreadsheet,
   Folder,
   FolderOpen,
+  Link2,
   Loader2,
   LogOut,
   RefreshCw,
   Upload,
 } from 'lucide-react';
+import { PRIMARY_ADMIN_EMAIL } from '../lib/accessLinks';
 import { importLiveGoogleSheets, updatePortalSettings } from '../lib/api';
 import {
   clearCachedGoogleAccessToken,
   formatGoogleAuthError,
   getCachedGoogleAccessToken,
   getCurrentFirebaseUser,
+  getGoogleCloudAudienceUrl,
+  isGoogleVerificationBlockedError,
   signInWithGoogleWorkspace,
   signOutGoogleWorkspace,
   subscribeGoogleAuthState,
@@ -38,6 +44,7 @@ import {
   parseTabRows,
   readDriveExcelOrCsvWorkbook,
   readFullGoogleWorkbook,
+  readSharedGoogleSheetWithoutOAuth,
   writePortalToGoogleSheet,
   type DiscoveredGoogleWorkbook,
   type DriveFileItem,
@@ -86,6 +93,11 @@ export function MobilePdaSheetsView({
   const [urlInput, setUrlInput] = useState(
     settings.sheetsSpreadsheetUrl || DEFAULT_TARIFF_DRIVE_FOLDER_URL
   );
+  const [directSheetUrl, setDirectSheetUrl] = useState(() =>
+    settings.sheetsSpreadsheetUrl?.includes('/spreadsheets/d/')
+      ? settings.sheetsSpreadsheetUrl
+      : ''
+  );
   const [activeFolderName, setActiveFolderName] = useState('Carpeta Tarifario Drive');
   const [folderFiles, setFolderFiles] = useState<DriveFileItem[]>([]);
   const [recentFiles, setRecentFiles] = useState<DriveFileItem[]>([]);
@@ -97,6 +109,8 @@ export function MobilePdaSheetsView({
 
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [oauth403Blocked, setOauth403Blocked] = useState(false);
+  const [copiedAdminEmail, setCopiedAdminEmail] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [confirmWriteOpen, setConfirmWriteOpen] = useState(false);
 
@@ -158,6 +172,7 @@ export function MobilePdaSheetsView({
   async function handleSignIn() {
     setBusyAction('auth');
     setError(null);
+    setOauth403Blocked(false);
     setSuccessMsg(null);
     try {
       const session = await signInWithGoogleWorkspace();
@@ -166,9 +181,48 @@ export function MobilePdaSheetsView({
       const folderId = extractDriveFolderId(urlInput) || DEFAULT_TARIFF_DRIVE_FOLDER_ID;
       await openDriveFolder(session.accessToken, folderId);
     } catch (err) {
-      setError(formatGoogleAuthError(err, { allowLocalExcelHint: true }));
+      setOauth403Blocked(isGoogleVerificationBlockedError(err));
+      setError(
+        formatGoogleAuthError(err, { allowLocalExcelHint: true, isWorkspaceOAuth: true })
+      );
     } finally {
       setBusyAction(null);
+    }
+  }
+
+  async function handleReadDirectSheetLink() {
+    if (!directSheetUrl.trim()) {
+      setError('Pegue el enlace completo de su Google Sheet para leer las tarifas.');
+      return;
+    }
+    setBusyAction('direct');
+    setError(null);
+    setOauth403Blocked(false);
+    setSuccessMsg(null);
+    try {
+      const discovered = await readSharedGoogleSheetWithoutOAuth(directSheetUrl.trim());
+      applyDiscoveredWorkbook(discovered);
+      setSuccessMsg(
+        `Google Sheet leído correctamente (${discovered.tabs.length} pestañas detectadas). Revise el mapeo y pulse "Importar tarifas a la PDA".`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo leer el Google Sheet desde el enlace proporcionado.'
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleCopyAdminEmail() {
+    try {
+      await navigator.clipboard.writeText(PRIMARY_ADMIN_EMAIL);
+      setCopiedAdminEmail(true);
+      setTimeout(() => setCopiedAdminEmail(false), 2000);
+    } catch {
+      // Clipboard fallback not needed; email is displayed inline
     }
   }
 
@@ -438,83 +492,124 @@ export function MobilePdaSheetsView({
       {/* Main Content */}
       <div className="px-4 sm:px-6 lg:px-0 space-y-4">
         {!accessToken ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            {/* Google Workspace OAuth Card */}
-            <div className="lg:col-span-7 bg-white rounded-2xl border border-[#E2E8F0] p-6 shadow-[0_1px_3px_rgba(7,33,70,0.05)] space-y-4 flex flex-col justify-center">
-              <div className="space-y-1.5">
-                <div className="text-xs font-semibold text-[#028484]">
-                  Conexión directa con Google Drive y Sheets
+          <div className="space-y-4">
+            {/* Direct Shared Google Sheet Link Card (Works without OAuth / Zero 403) */}
+            <div className="bg-white rounded-2xl border border-[#028484]/30 p-5 sm:p-6 shadow-[0_1px_3px_rgba(7,33,70,0.05)] space-y-3.5">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#028484]">
+                  <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Lectura directa sin permisos OAuth (Recomendado en Vercel)
                 </div>
                 <h2 className="text-base font-bold text-[#072146]">
-                  Conectar con Google Sheets para tomar tarifas
+                  Leer Google Sheet por enlace compartido
                 </h2>
                 <p className="text-xs text-[#5A6B7C] leading-relaxed">
-                  Inicie sesión con Google para abrir su carpeta de Tarifario en Drive, leer Google Sheets o archivos Excel (.xlsx) y alimentar automáticamente todos los costos de la PDA.
+                  Pegue el enlace de su hoja de cálculo de Google Sheets (con acceso &ldquo;Cualquier persona con el enlace: Lector&rdquo;) para importar todas las pestañas de tarifas al motor PDA al instante, sin necesidad de verificación de Google.
                 </p>
               </div>
-
-              <div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  id="bbva-direct-sheet-url"
+                  type="url"
+                  value={directSheetUrl}
+                  onChange={(e) => setDirectSheetUrl(e.target.value)}
+                  placeholder="https://docs.google.com/spreadsheets/d/..."
+                  className="flex-1 min-h-[44px] rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 font-mono text-xs text-[#072146] focus:border-[#028484] focus:bg-white focus:outline-none"
+                />
                 <button
                   type="button"
-                  id="google-signin-btn"
-                  disabled={busyAction === 'auth'}
-                  onClick={() => void handleSignIn()}
-                  className="min-h-[46px] inline-flex items-center justify-center gap-3 rounded-xl border border-[#CBD5E1] bg-white px-5 py-2.5 text-sm font-semibold text-[#072146] shadow-sm hover:bg-[#F8FAFC] transition-colors disabled:opacity-60 cursor-pointer"
+                  disabled={Boolean(busyAction) || !directSheetUrl.trim()}
+                  onClick={() => void handleReadDirectSheetLink()}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#028484] hover:bg-[#026E6E] px-5 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer shrink-0"
                 >
-                  {busyAction === 'auth' ? (
-                    <Loader2 className="h-5 w-5 animate-spin text-[#1973B8]" aria-hidden="true" />
+                  {busyAction === 'direct' ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                   ) : (
-                    <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                      <path
-                        fill="#4285F4"
-                        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                      />
-                      <path
-                        fill="#34A853"
-                        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                      />
-                      <path
-                        fill="#FBBC05"
-                        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-                      />
-                      <path
-                        fill="#EA4335"
-                        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                      />
-                    </svg>
+                    <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
                   )}
-                  <span>
-                    {busyAction === 'auth' ? 'Conectando...' : 'Iniciar sesión con Google'}
-                  </span>
+                  {busyAction === 'direct' ? 'Leyendo hoja...' : 'Leer Google Sheet ahora'}
                 </button>
               </div>
             </div>
 
-            {/* Local Excel Upload Card */}
-            <div className="lg:col-span-5 bg-white rounded-2xl border border-[#E2E8F0] p-6 shadow-[0_1px_3px_rgba(7,33,70,0.05)] space-y-4 flex flex-col justify-center">
-              <div className="space-y-1.5">
-                <div className="text-xs font-semibold text-[#1973B8]">Carga local directa</div>
-                <h2 className="text-base font-bold text-[#072146]">
-                  Subir Excel (.xlsx) o CSV
-                </h2>
-                <p className="text-xs text-[#5A6B7C] leading-relaxed">
-                  Cargue su archivo Excel desde el teléfono o computadora para actualizar las tarifas de la PDA al instante.
-                </p>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              {/* Google Workspace OAuth Card */}
+              <div className="lg:col-span-7 bg-white rounded-2xl border border-[#E2E8F0] p-6 shadow-[0_1px_3px_rgba(7,33,70,0.05)] space-y-4 flex flex-col justify-center">
+                <div className="space-y-1.5">
+                  <div className="text-xs font-semibold text-[#028484]">
+                    Conexión completa con Google Drive y Sheets
+                  </div>
+                  <h2 className="text-base font-bold text-[#072146]">
+                    Conectar cuenta Google (lectura y escritura)
+                  </h2>
+                  <p className="text-xs text-[#5A6B7C] leading-relaxed">
+                    Inicie sesión con Google para explorar carpetas privadas en Drive, abrir archivos protegidos y sincronizar cambios de regreso a su libro maestro.
+                  </p>
+                </div>
+
+                <div>
+                  <button
+                    type="button"
+                    id="google-signin-btn"
+                    disabled={busyAction === 'auth'}
+                    onClick={() => void handleSignIn()}
+                    className="min-h-[46px] inline-flex items-center justify-center gap-3 rounded-xl border border-[#CBD5E1] bg-white px-5 py-2.5 text-sm font-semibold text-[#072146] shadow-sm hover:bg-[#F8FAFC] transition-colors disabled:opacity-60 cursor-pointer"
+                  >
+                    {busyAction === 'auth' ? (
+                      <Loader2 className="h-5 w-5 animate-spin text-[#1973B8]" aria-hidden="true" />
+                    ) : (
+                      <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                          fill="#4285F4"
+                          d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                        />
+                        <path
+                          fill="#34A853"
+                          d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                        />
+                        <path
+                          fill="#FBBC05"
+                          d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                        />
+                        <path
+                          fill="#EA4335"
+                          d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                        />
+                      </svg>
+                    )}
+                    <span>
+                      {busyAction === 'auth' ? 'Conectando...' : 'Iniciar sesión con Google'}
+                    </span>
+                  </button>
+                </div>
               </div>
-              <div>
-                <label className="min-h-[46px] inline-flex items-center gap-2 rounded-xl bg-[#1973B8] hover:bg-[#1464A5] px-5 text-xs font-semibold text-white cursor-pointer">
-                  <Upload className="h-4 w-4" aria-hidden="true" />
-                  Seleccionar .xlsx / .xls / .csv
-                  <input
-                    type="file"
-                    accept=".xlsx,.xls,.csv"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) void handleLocalExcelUpload(f);
-                    }}
-                    className="hidden"
-                  />
-                </label>
+
+              {/* Local Excel Upload Card */}
+              <div className="lg:col-span-5 bg-white rounded-2xl border border-[#E2E8F0] p-6 shadow-[0_1px_3px_rgba(7,33,70,0.05)] space-y-4 flex flex-col justify-center">
+                <div className="space-y-1.5">
+                  <div className="text-xs font-semibold text-[#1973B8]">Carga local directa</div>
+                  <h2 className="text-base font-bold text-[#072146]">
+                    Subir Excel (.xlsx) o CSV
+                  </h2>
+                  <p className="text-xs text-[#5A6B7C] leading-relaxed">
+                    Cargue su archivo Excel desde el teléfono o computadora para actualizar las tarifas de la PDA al instante.
+                  </p>
+                </div>
+                <div>
+                  <label className="min-h-[46px] inline-flex items-center gap-2 rounded-xl bg-[#1973B8] hover:bg-[#1464A5] px-5 text-xs font-semibold text-white cursor-pointer">
+                    <Upload className="h-4 w-4" aria-hidden="true" />
+                    Seleccionar .xlsx / .xls / .csv
+                    <input
+                      type="file"
+                      accept=".xlsx,.xls,.csv"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleLocalExcelUpload(f);
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
               </div>
             </div>
           </div>
@@ -833,8 +928,50 @@ export function MobilePdaSheetsView({
         )}
 
         {error && (
-          <div className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-xs font-medium text-[#B91C1C]">
-            {error}
+          <div className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3.5 text-xs font-medium text-[#B91C1C] space-y-3">
+            <div>{error}</div>
+            {oauth403Blocked && (
+              <div className="rounded-xl border border-[#FCA5A5] bg-white p-3.5 text-[#072146] space-y-2.5">
+                <div className="text-xs font-bold text-[#072146]">
+                  Cómo desbloquear Google Drive / Sheets (Error 403: access_denied) en 30 segundos:
+                </div>
+                <ol className="list-decimal list-inside text-[11px] text-[#475569] space-y-1 leading-relaxed">
+                  <li>
+                    Abre <strong>Google Cloud Console → Público (Audience)</strong> con el botón de abajo.
+                  </li>
+                  <li>
+                    En la sección <strong>Usuarios de prueba (Test users)</strong>, haz clic en <strong>+ Add users</strong> y agrega tu correo{' '}
+                    <span className="font-mono font-semibold text-[#072146]">{PRIMARY_ADMIN_EMAIL}</span> (y cualquier otro correo que use Drive).
+                  </li>
+                  <li>
+                    Guarda y vuelve aquí. Mientras tanto, puedes usar <strong>Leer Google Sheet por enlace compartido</strong> arriba sin esperar.
+                  </li>
+                </ol>
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyAdminEmail()}
+                    className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#072146] hover:bg-[#EEF2F6] cursor-pointer"
+                  >
+                    {copiedAdminEmail ? (
+                      <Check className="h-3.5 w-3.5 text-[#028484]" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5 text-[#1973B8]" aria-hidden="true" />
+                    )}
+                    {copiedAdminEmail ? 'Correo copiado' : `Copiar ${PRIMARY_ADMIN_EMAIL}`}
+                  </button>
+                  <a
+                    href={getGoogleCloudAudienceUrl()}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#072146] hover:bg-[#004481] px-3.5 text-xs font-semibold text-white"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5 text-[#2DCCCD]" aria-hidden="true" />
+                    Abrir Google Cloud Console (Usuarios de prueba)
+                  </a>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

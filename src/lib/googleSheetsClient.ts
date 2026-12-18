@@ -654,7 +654,7 @@ function buildDiscoveredFromXlsxWorkbook(
     spreadsheetId: string;
     title: string;
     spreadsheetUrl: string;
-    sourceKind: 'drive_excel' | 'local_excel';
+    sourceKind: 'google_sheet' | 'drive_excel' | 'local_excel';
   }
 ): DiscoveredGoogleWorkbook {
   const tabs: DiscoveredSheetTab[] = wb.SheetNames.map((sheetName, idx) => {
@@ -789,6 +789,42 @@ export async function parseLocalExcelWorkbook(file: File): Promise<DiscoveredGoo
     title: file.name,
     spreadsheetUrl: '',
     sourceKind: 'local_excel',
+  });
+}
+
+export async function readSharedGoogleSheetWithoutOAuth(
+  spreadsheetUrlOrId: string
+): Promise<DiscoveredGoogleWorkbook> {
+  const spreadsheetId = extractSpreadsheetId(spreadsheetUrlOrId);
+  if (!spreadsheetId) {
+    throw new Error(
+      'Pega el enlace completo de una hoja de Google Sheets (ej. https://docs.google.com/spreadsheets/d/...).'
+    );
+  }
+
+  const res = await fetch(`/api/sheets-export?id=${encodeURIComponent(spreadsheetId)}`);
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+
+  if (!res.ok || contentType.includes('application/json') || contentType.includes('text/html')) {
+    if (contentType.includes('application/json')) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(
+        data.error ||
+          'No se pudo leer la hoja. Compártela como "Cualquier persona con el enlace (Lector)" o sube el archivo Excel.'
+      );
+    }
+    throw new Error(
+      'No se pudo leer la hoja directamente. Verifica que el enlace sea un Google Sheet compartido para lectura o sube el archivo Excel (.xlsx).'
+    );
+  }
+
+  const buffer = await res.arrayBuffer();
+  const wb = XLSX.read(buffer, { type: 'array' });
+  return buildDiscoveredFromXlsxWorkbook(wb, {
+    spreadsheetId,
+    title: 'Google Sheet (Enlace directo)',
+    spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`,
+    sourceKind: 'google_sheet',
   });
 }
 
