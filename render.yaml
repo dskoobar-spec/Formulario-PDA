@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: iss-port-tariff-pda
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATA_DIR
+        value: /var/data
+    disk:
+      name: iss-tariffs-data
+      mountPath: /var/data
+      sizeGB: 2

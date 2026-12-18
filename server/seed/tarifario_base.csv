@@ -1,0 +1,177 @@
+PUERTO,TERMINAL,CONCEPTO PRINCIPAL,Code,Optic,Descripcion,RUBRO / RANGO / CONDICIÓN,TARIFA ($),UNIDAD DE MEDIDA / CUOTA
+Coatzacoalcos,Todas,Puerto Fijo,,,,Embarcaciones en General,"$29,996.920",Por Arribo
+Lazaro Cardenas,Todas,Puerto Fijo,,,,Embarcaciones Contenedores,"$26,672.39",Por arribo
+Lazaro Cardenas,Todas,Puerto Fijo,,,,Embarcaciones Comerciales,"$41,377.64",Por arribo
+Lazaro Cardenas,Todas,Puerto Fijo,,,,Embarcaciones Car Carrier,"$41,377.64",Por arribo
+Coatzacoalcos,Todas,Puerto Variable,,,,Embarcaciones Comerciales,$5.40,TRB x Factor
+Lazaro Cardenas,Todas,Puerto Variable,,,,Embarcaciones Comerciales,$7.20,TRB x Factor
+Lazaro Cardenas,Todas,Puerto Variable,,,,Embarcaciones Contenedores,$1.55,Por Arribo > 48 Hrs
+Lazaro Cardenas,Todas,Puerto Variable,,,,Embarcaciones Contenedores,$1.42,Por Arribo entre 24 y 48 Hrs
+Lazaro Cardenas,Todas,Puerto Variable,,,,Embarcaciones Contenedores,$1.37,Por arribo < 24 Hrs
+Lazaro Cardenas,Todas,Puerto Variable,,,,Embarcaciones Car Carrier,$1.66,Por Arribo
+Lazaro Cardenas,Todas,Puerto Variable,,,,Embarcaciones Minerales,$1.66,Por Arribo
+Lazaro Cardenas,Todas,Puerto Variable,,,,Embracaciones Derivados Acero,$1.66,Por Arribo
+Coatzacoalcos,Todas,Puerto Variable,,,,Embarcaciones Petroleras,$6.44,TRB x Factor
+Coatzacoalcos,Todas,Puerto Variable,,,,Embarcaciones Car Carrier,$0.40,TRB x Factor
+Coatzacoalcos,ASIPONA COATZACOALCOS / PAJARITOS,Atraque,,,,Embarcaciones en General,$9.99,LOA x Factor x Hrs Estadia
+Coatzacoalcos,INNOPHOS,Atraque,,,,Embarcaciones en General,,LOA x Factor x Hrs Estadia
+Coatzacoalcos,PROAGROINDUSTRIA,Atraque,,,,Embarcaciones en General,,LOA x Factor x Hrs Estadia
+Coatzacoalcos,PROTEXA,Atraque,,,,Embarcaciones en General,$10.64,LOA x Factor x Hrs Estadia ( 1a Posicion)
+Coatzacoalcos,PROTEXA,Atraque,,,,Embarcaciones en General,$5.32,LOA x Factor x Hrs Estadia ( 2a Posicion)
+Lazaro Cardenas,"TUM I,II,III",Atraque,,,,Embarcaciones Car Carrier,$5.00,LOA x Factor x Hrs Estadia
+Coatzacoalcos,PROTEXA,Muellaje,,,,Embarcaciones en General,$5.81,Por tonelada
+Coatzacoalcos,PROTEXA,Muellaje por Embarque de Personal,,,,Embarcaciones en General,$330,Por persona
+Coatzacoalcos,PROTEXA,Muellaje por Desembarque de Personal,,,,Embarcaciones en General,$330,Por persona
+Coatzacoalcos,Todas,Pilotaje,,,,Embarcaciones en General,$0.564,TRB x Factor xHrs
+Coatzacoalcos,Todas,Pilotaje,,,,Embarcaciones Petroleras,$0.645,TRB x Factor xHrs
+Coatzacoalcos,Todas,Pilotaje,,,,Embarcaciones Car Carrier,$0.700,TRB x Factor xHrs
+Lazaro Cardenas,Todas,Pilotaje,,,,Embarcaciones en General,$0.428,TRB x Factor xHrs
+Lazaro Cardenas,Todas,Pilotaje,,,,Embarcaciones Petroleras,$0.645,TRB x Factor xHrs
+Coatzacoalcos,Todas,Lanchaje,,,,Servicio General,"$65,000.000",Pilotos / Autoridades / Servicios de Agenciamiento
+Lazaro Cardenas,Todas,Lanchaje,,,,Lancha Piloto,"$3,049.5",Por servicio
+Lazaro Cardenas,Todas,Lanchaje,,,,Lancha Autoridades,"$3,423.1",Por servicio
+Lazaro Cardenas,Todas,Lanchaje,,,,Lancha Tripulantes,,
+Lazaro Cardenas,Todas,Lanchaje,,,,Lancha Inspectories,,
+Coatzacoalcos,Todas,Amarradores,,,,0 a 3000 TRB,$864.000,Sujeto al TRB
+Coatzacoalcos,Todas,Amarradores,,,,3001 a 5000 TRB,"$1,120.000",Sujeto al TRB
+Coatzacoalcos,Todas,Amarradores,,,,5001 a 7000 TRB,"$1,633.000",Sujeto al TRB
+Coatzacoalcos,Todas,Amarradores,,,,7001 a 9000 TRB,"$2,157.000",Sujeto al TRB
+Coatzacoalcos,Todas,Amarradores,,,,9001 a 11000 TRB,"$2,635.000",Sujeto al TRB
+Coatzacoalcos,Todas,Amarradores,,,,11001 a 13000 TRB,"$2,816.000",Sujeto al TRB
+Coatzacoalcos,Todas,Amarradores,,,,1300a a 15000 TRB,"$2,976.000",Sujeto al TRB
+Coatzacoalcos,Todas,Amarradores,,,,15001 a 18000 TRB,"$3,098.000",Sujeto al TRB
+Coatzacoalcos,Todas,Amarradores,,,,18001 a 21000 TRB,"$3,441.000",Sujeto al TRB
+Coatzacoalcos,Todas,Amarradores,,,,21001 a 24000 TRB,"$4,056.000",Sujeto al TRB
+Coatzacoalcos,Todas,Amarradores,,,,24001 a 27000 TRB,"$4,865.000",Sujeto al TRB
+Coatzacoalcos,Todas,Amarradores,,,,27001 o mayor,"$5,840.000",Sujeto al TRB
+Lazaro Cardenas,Todas,Amarradores,,,,Embarcaciones en General,$289.820,Por numero de cabos
+General,Todas,"Arribo, Despacho o Fondeo Ordinario",,,,100 a 500 TRB,"$3,098.000",Por Arribo
+General,Todas,"Arribo, Despacho o Fondeo Ordinario",,,,500 a 1000 TRB,"$2,142.000",Por Arribo
+General,Todas,"Arribo, Despacho o Fondeo Ordinario",,,,1000 a 15000 TRB,"$4,196.500",Por Arribo
+General,Todas,"Arribo, Despacho o Fondeo Ordinario",,,,15000 a 25000 TRB,"$5,196.500",Por Arribo
+General,Todas,"Arribo, Despacho o Fondeo Ordinario",,,,25000 a 50000 TRB,"$6,166.500",Por Arribo
+General,Todas,"Arribo, Despacho o Fondeo Ordinario",,,,50001 o Mas TRB,"$7,435.500",Por Arribo
+General,Todas,"Arribo, Despacho o Fondeo Extra-Ordinario",,,,100 a 500 TRB,"$2,056.000",Por Arribo
+General,Todas,"Arribo, Despacho o Fondeo Extra-Ordinario",,,,500 a 1000 TRB,"$4,284.000",Por Arribo
+General,Todas,"Arribo, Despacho o Fondeo Extra-Ordinario",,,,1000 a 15000 TRB,"$8,393.000",Por Arribo
+General,Todas,"Arribo, Despacho o Fondeo Extra-Ordinario",,,,15000 a 25000 TRB,"$10,393.000",Por Arribo
+General,Todas,"Arribo, Despacho o Fondeo Extra-Ordinario",,,,25000 a 50000 TRB,"$12,333.000",Por Arribo
+General,Todas,"Arribo, Despacho o Fondeo Extra-Ordinario",,,,50001 o Mas TRB,"$14,871.000",Por Arribo
+General,Todas,INAMI,,,,Inspección en muelle,"$9,246.000",Por Arribo
+General,Todas,INAMI,,,,Inspección en muelle,"$9,246.000",Por Zarpe
+General,Todas,INAMI,,,,Inspección en Fondeadero,"$11,557.500",Por Arribo
+General,Todas,INAMI,,,,Inspección en Fondeadero,"$11,557.500",Por Zarpe
+General,Todas,INAMI,,,,DNR ,$983.000,por repatriacion
+General,Todas,INAMI,,,,Visita Tecnica,$298.000,Visitas Técnicas
+Coatzacoalcos,Todas,Remolcadores,,,,0 a 5000  TRB,"$56,631.840",Tarifa x Hr x No. Remolcadores
+Coatzacoalcos,Todas,Remolcadores,,,,5001 a 10000 TRB,"$60,477.900",Tarifa x Hr x No. Remolcadores
+Coatzacoalcos,Todas,Remolcadores,,,,10001 a 15000 TRB,"$64,658.400",Tarifa x Hr x No. Remolcadores
+Coatzacoalcos,Todas,Remolcadores,,,,150001 a 25000 TRB,"$68,504.460",Tarifa x Hr x No. Remolcadores
+Coatzacoalcos,Todas,Remolcadores,,,,25001 o Mas TRB,"$72,684.960",Tarifa x Hr x No. Remolcadores
+Coatzacoalcos,Todas,ANAM,,,,Manifiesto Electronico,"$4,125.000",Por Arribo
+Coatzacoalcos,Todas,ANAM,,,,Manifiesto Electronico,"$4,125.000",Por Zarpe
+Coatzacoalcos,Todas,Sanidad Internacional,,,,Servicio de Fumigacion,"$12,760.000",Requerido por Autoridad Sanitaria 
+Coatzacoalcos,Todas,SENASICA,,,,Servicio de Quarentine,$900.000,Por entrada extraordinaria
+Progreso,,Puerto Diario,,,,Embarcaciones Comerciales menores a 500 TRB,$155.120,Cuota diaria
+Progreso,,Atraque,,,,Embarcaciones Comerciales menores a 500 TRB,$7.260,LOA x Factor x Hrs Estadia
+Progreso,,Puerto Fijo,,,,Embarcaciones Comerciales menores a 3500 TRB,"$37,420.430",Por Arribo
+Progreso,,Puerto Variable,,,,Embarcaciones Comerciales menores a 3500 TRB,$5.440,TRB x Factor
+Progreso,,Atraque,,,,Embarcaciones Comerciales menores a 3500 TRB,$6.310,LOA x Factor x Hrs Estadia
+Progreso,,Puerto Fijo,,,,Embarcaciones Comerciales mayores a 3500 TRB,"$63,315.160",Por Arribo
+Progreso,,Puerto Variable,,,,Embarcaciones Comerciales mayores a 3500 TRB,$6.220,TRB x Factor
+Progreso,,Atraque,,,,Embarcaciones Comerciales mayores a 3500 TRB,$7.260,LOA x Factor x Hrs Estadia
+Progreso,,Puerto Diario,,,,Cruceros Turisticos ( 0 a 16000 TRB ),$6.220,Cuota diaria
+Progreso,,Puerto Diario,,,,Cruceros Turisticos ( 16001 a 40000 TRB ),$5.590,Cuota diaria
+Progreso,,Puerto Diario,,,,Cruceros Turisticos ( 40001 a 60000 TRB ),$4.970,Cuota diaria
+Progreso,,Puerto Diario,,,,Cruceros Turisticos ( 60001 a 80000 TRB ),$4.640,Cuota diaria
+Progreso,,Puerto Diario,,,,Cruceros Turisticos ( 80001 a 100000 TRB ),$4.350,Cuota diaria
+Progreso,,Puerto Diario,,,,Cruceros Turisticos ( 100001 en adelante ),$4.220,Cuota diaria
+Progreso,,Pilotaje,,,,Pilotaje Embarcaciones Comerciales,$0.494,TRB x Factor xHrs
+Progreso,,Pilotaje,,,,Pilotaje Embarcaciones Petroleras,$0.990,TRB x Factor xHrs
+Progreso,,Pilotaje,,,,Pilotaje Cruceros,$0.331,TRB x Factor xHrs
+Progreso,,Lanchaje,,,,Servicio General,"$3,244.580",Por Hora
+Progreso,,Remolcadores,,,,de 1501 a 4500 TRB,"$36,356.000",Tarifa x Hr x No. Remolcadores
+Progreso,,Remolcadores,,,,de 4501 a 10000 TRB,"$53,725.000",Tarifa x Hr x No. Remolcadores
+Progreso,,Remolcadores,,,,de 10001 a 15000 TRB,"$80,198.000",Tarifa x Hr x No. Remolcadores
+Progreso,,Remolcadores,,,,de 15001 a 30000 TRB,"$108,181.000",Tarifa x Hr x No. Remolcadores
+Progreso,,Remolcadores,,,,de 30001 en adelante,"$111,756.000",Tarifa x Hr x No. Remolcadores
+Progreso,,Amarradores,,,,Servicio General,"$1,010.110",Por Servicio ( Amarre o Desamarre )
+Progreso,,Amarradores,,,,Servicio General,"$2,045.480",Por enmienda ( Cada vez )
+Progreso,,ANAM,,,,Manifiesto Electronico,"$5,742.000",Por Arribo
+Progreso,,ANAM,,,,Manifiesto Electronico,"$5,742.000",Por Zarpe
+"Rosarito, B.C.",,,,,,General / sin especificación de tipo,$0.398,
+"Rosarito, B.C.",,,,,,Amarradero convencional 1 y 2 de la monoboya,$0.990,
+"Ensenada, B.C.",,,,,,General / sin especificación de tipo,$0.350,
+"Ensenada, B.C.",,,,,,Buques-productos derivados del petróleo,$0.645,
+"San Carlos, B.C.S.",,,,,,General / sin especificación de tipo,$0.398,
+"San Carlos, B.C.S.",,,,,,Buques-productos derivados del petróleo,$0.645,
+"La Paz, B.C.S.",,,,,,General / sin especificación de tipo,$0.344,
+"La Paz, B.C.S.",,,,,,Terminal de hidrocarburos,$0.990,
+"San Juan de la Costa, B.C.S.",,,,,,General / sin especificación de tipo,$0.619,
+"Santa Rosalía, B.C.S.",,,,,,General / sin especificación de tipo,$0.350,
+"Guaymas, Son.",,,,,,General / sin especificación de tipo,$0.344,
+"Guaymas, Son.",,,,,,Buques-productos derivados del petróleo,$0.645,
+"Topolobampo, Sin.",,,,,,General / sin especificación de tipo,$0.398,
+"Topolobampo, Sin.",,,,,,Buques-productos derivados del petróleo,$0.645,
+"Mazatlán, Sin.",,,,,,General / sin especificación de tipo,$0.421,
+"Mazatlán, Sin.",,,,,,Buques-productos derivados del petróleo,$0.645,
+"Puerto Vallarta, Jal.",,,,,,General / sin especificación de tipo,$0.515,
+"Manzanillo, Col.",,,,,,Carga,$0.394,
+"Manzanillo, Col.",,,,,,Cruceros,$0.364,
+"Manzanillo, Col.",,,,,,Buques-productos derivados del petróleo,$0.645,
+,,,,,,,,
+,,,,,,,,
+"Acapulco, Gro.",,,,,,Carga,$0.308,
+"Acapulco, Gro.",,,,,,Cruceros,$0.331,
+"Acapulco, Gro.",,,,,,Terminal de hidrocarburos,$0.990,
+"Salina Cruz, Oax.",,,,,,General / sin especificación de tipo,$0.364,
+"Salina Cruz, Oax.",,,,,,"Muelles 7 y 9; boyas 1, 2 y 3",$0.779,
+"Salina Cruz, Oax.",,,,,,Car Carrier,$0.600,
+"Tampico, Tamps.",,,,,,General / sin especificación de tipo,$0.564,
+"Tampico, Tamps.",,,,,,Buques-productos derivados del petróleo,$0.846,
+"Altamira, Tamps.",,,,,,General / sin especificación de tipo,$0.515,
+"Altamira, Tamps.",,,,,,"Terminales Negromex, Vopak, Tepeal I y II, OTM y Styrolution",$0.745,
+"Altamira, Tamps.",,,,,,Buques-productos derivados del petróleo,$0.846,
+"Altamira, Tamps.",,,,,,Buques que transporten gas,$1.277,
+"Tuxpan, Ver.",,,,,,General / sin especificación de tipo,$0.486,
+"Tuxpan, Ver.",,,,,,"Buques-productos derivados del petróleo en monoboyas 1, 2, 3 y 4 o cualquier muelle habilitado",$0.854,
+"Tuxpan, Ver.",,,,,,Terminal Tomza,$1.336,
+"Veracruz, Ver.",,,,,,General / sin especificación de tipo,$0.493,
+"Veracruz, Ver.",,,,,,Buques-productos derivados del petróleo,$0.846,
+"Dos Bocas, Tab.",,,,,,General / sin especificación de tipo,$0.486,
+"Dos Bocas, Tab.",,,,,,Buques tanques petroleros tipo MR,$0.990,
+"Frontera, Tab.",,,,,,General / sin especificación de tipo,$1.277,
+"Río Grijalva, Tab.",,,,,,General / sin especificación de tipo,$0.675,
+"Cd. del Carmen, Camp.",,,,,,General / sin especificación de tipo,$0.398,
+"Lerma, Camp.",,,,,,General / sin especificación de tipo,$0.857,
+"Lerma, Camp.",,,,,,Buques-productos derivados del petróleo,$0.990,
+"Cayo Arcas, Camp.",,,,,,General / sin especificación de tipo,$0.700,
+"Progreso, Yuc.",,,,,,Comerciales,$0.494,
+"Progreso, Yuc.",,,,,,Cruceros,$0.331,
+"Progreso, Yuc.",,,,,,Buques-productos derivados del petróleo,$0.990,
+"Cozumel, Q. Roo",,,,,,Cruceros,$0.491,
+"Cozumel, Q. Roo",,,,,,Transbordadores y comerciales,$0.364,
+"Costa Azul, B.C.",,,,,,General / sin especificación de tipo,$0.494,
+"Cabo San Lucas, B.C.S.",,,,,,General / sin especificación de tipo,$0.342,
+"Huatulco, Oax.",,,,,,General / sin especificación de tipo,$0.327,
+"Costas Orientales, Q. Roo",,,,,,Cruceros,$0.399,
+"Costas Orientales, Q. Roo",,,,,,Carga,$0.315,
+"Costas Orientales, Q. Roo",,,,,,Ferries,$0.300,
+"Puerto Chiapas, Chis.",,,,,,Carga,$0.480,
+"Puerto Chiapas, Chis.",,,,,,Cruceros,$0.318,
+"Puerto Chiapas, Chis.",,,,,,Buques-petróleo crudo o sus derivados,$0.568,
+"Puerto Libertad, Son.",,,,,,General / sin especificación de tipo,$0.435,
+"Puerto Libertad, Son.",,,,,,Buques-productos derivados del petróleo,$0.645,
+"Alvarado, Ver.",,,,,,General / sin especificación de tipo,$0.991,
+"Seybaplaya, Camp.",,,,,,Cuota fija (sin factor UAB indicado),,
+"Muelle Punta Morro, Camp.",,,,,,Cuota fija (sin factor UAB indicado),,
+"Las Coloradas, Yuc.",,,,,,Cuota fija (sin factor UAB indicado),,
+"Boyas operacionales de la Terminal Z Gas, B.C.",,,,,,General / sin especificación de tipo,$0.648,
+"Cuyutlán, Col.",,,,,,General / sin especificación de tipo,$0.375,
+"Manzanillo, Col.",,,,,,Amarradero convencional de la Terminal Z Gas,$0.708,
+"Terminales Santa María (COPAS), Isla San Marcos y El Boleo, B.C.S.",,,,,,General / sin especificación de tipo,$0.540,
+"Puerto Morelos, Q. Roo",,,,,,"0 a 4,999 UAB (cuota fija por rango)",,
+"Puerto Morelos, Q. Roo",,,,,,"5,000 a 9,999 UAB (cuota fija por rango)",,
+"Puerto Morelos, Q. Roo",,,,,,"10,000 UAB en adelante (cuota fija por rango)",,
+"Morro Redondo, en Isla Cedros, B.C.",,,,,,General / sin especificación de tipo,$0.425,
+"Matamoros, Tamps.",,,,,,General / sin especificación de tipo,$0.939,
