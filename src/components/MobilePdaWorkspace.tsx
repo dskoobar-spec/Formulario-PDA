@@ -24,8 +24,8 @@ import {
   updatePortalSettings,
   upsertPdaOpsRate,
 } from '../lib/api';
-import { resolvePublicAssetUrl } from '../lib/assetUrl';
 import type { CustomUserAccount } from '../lib/customAuth';
+import { OFFICIAL_PDA_LOGO_DATA_URI } from '../lib/pdaBrandAssets';
 import {
   createMasterTariffAndPdaWorkbook,
   syncPdaAndRatesToMasterSheet,
@@ -1259,8 +1259,14 @@ export function MobilePdaWorkspace({
         {/* Integrated Inchcape Brand Header */}
         <div className="bg-[#041527] px-5 pt-5 pb-4 border-b border-white/10 space-y-3">
           <img
-            src={resolvePublicAssetUrl(APP_INCHCAPE_LOGO_URL)}
+            src={APP_INCHCAPE_LOGO_URL}
             alt="Inchcape Shipping Services"
+            onError={(e) => {
+              const img = e.currentTarget;
+              if (img.src !== OFFICIAL_PDA_LOGO_DATA_URI) {
+                img.src = OFFICIAL_PDA_LOGO_DATA_URI;
+              }
+            }}
             className="h-16 w-auto max-w-full object-contain object-left select-none"
             style={{
               maskImage: 'linear-gradient(to right, black 88%, transparent 100%)',
@@ -1390,8 +1396,14 @@ export function MobilePdaWorkspace({
       <header className="lg:hidden bg-[#041527] text-white px-4 py-2.5 min-h-[72px] flex items-center justify-between gap-2 border-b border-white/10 print:hidden">
         <div className="min-w-0 flex items-center gap-2.5">
           <img
-            src={resolvePublicAssetUrl(APP_INCHCAPE_LOGO_URL)}
+            src={APP_INCHCAPE_LOGO_URL}
             alt="Inchcape Shipping Services"
+            onError={(e) => {
+              const img = e.currentTarget;
+              if (img.src !== OFFICIAL_PDA_LOGO_DATA_URI) {
+                img.src = OFFICIAL_PDA_LOGO_DATA_URI;
+              }
+            }}
             className="h-12 sm:h-14 w-auto max-w-[190px] sm:max-w-[240px] object-contain object-left select-none shrink-0"
             style={{
               maskImage: 'linear-gradient(to right, black 88%, transparent 100%)',

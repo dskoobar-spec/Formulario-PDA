@@ -91,6 +91,14 @@ function getFirebaseAuthErrorCode(err: unknown): string {
   return '';
 }
 
+export function getFirebaseProjectId(): string {
+  return String(firebaseConfig.projectId || '').trim();
+}
+
+export function isUnauthorizedDomainError(err: unknown): boolean {
+  return getFirebaseAuthErrorCode(err) === 'auth/unauthorized-domain';
+}
+
 export function formatGoogleAuthError(
   err: unknown,
   options?: { allowLocalExcelHint?: boolean }

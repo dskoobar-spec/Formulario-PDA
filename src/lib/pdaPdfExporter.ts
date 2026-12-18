@@ -126,7 +126,8 @@ export function resolveOfficialPdaLogoUrl(logoUrl?: string): string {
   if (
     !clean ||
     clean === '/assets/inchcape_logo.png' ||
-    clean === '/assets/aistudio/LOGO_ISS_fdb3b784.png'
+    clean === '/assets/aistudio/LOGO_ISS_fdb3b784.png' ||
+    clean.includes('inchcape_logo_nav')
   ) {
     return OFFICIAL_PDA_LOGO_DATA_URI;
   }

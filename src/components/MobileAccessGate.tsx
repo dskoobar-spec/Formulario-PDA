@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  Check,
+  Copy,
+  ExternalLink,
   Eye,
   EyeOff,
   KeyRound,
@@ -12,12 +15,17 @@ import {
   User as UserIcon,
   UserCheck,
 } from 'lucide-react';
-import { resolvePublicAssetUrl } from '../lib/assetUrl';
+import appInchcapeLogo from '../assets/images/inchcape_logo_nav.png';
 import { normalizeUsernameInput } from '../lib/customAuth';
-import { formatGoogleAuthError } from '../lib/googleAuth';
+import {
+  formatGoogleAuthError,
+  getFirebaseProjectId,
+  isUnauthorizedDomainError,
+} from '../lib/googleAuth';
+import { OFFICIAL_PDA_LOGO_DATA_URI } from '../lib/pdaBrandAssets';
 import type { AccessRole } from '../lib/types';
 
-export const APP_INCHCAPE_LOGO_URL = '/assets/aistudio/LOGO_ISS_fdb3b784.png';
+export const APP_INCHCAPE_LOGO_URL = appInchcapeLogo;
 
 interface MobileAccessGateProps {
   authUser: User | null;
@@ -51,6 +59,8 @@ export function MobileAccessGate({
   const [showPassword, setShowPassword] = useState(false);
   const [busyMode, setBusyMode] = useState<'none' | 'credentials' | 'google'>('none');
   const [error, setError] = useState<string | null>(null);
+  const [unauthorizedHost, setUnauthorizedHost] = useState<string | null>(null);
+  const [copiedHost, setCopiedHost] = useState(false);
 
   const isAdminOnlyRequest = requestedView === 'admin';
   const signedInButDenied = Boolean(
@@ -68,6 +78,7 @@ export function MobileAccessGate({
     }
     setBusyMode('credentials');
     setError(null);
+    setUnauthorizedHost(null);
     try {
       await onCredentialsSignIn(cleanUser, password);
     } catch (err) {
@@ -84,12 +95,34 @@ export function MobileAccessGate({
   async function handleGoogleSignIn(forceSelectAccount = false) {
     setBusyMode('google');
     setError(null);
+    setUnauthorizedHost(null);
     try {
       await onSignIn(inviteEmail, forceSelectAccount);
     } catch (err) {
       setError(formatGoogleAuthError(err));
+      if (isUnauthorizedDomainError(err) && typeof window !== 'undefined') {
+        setUnauthorizedHost(window.location.hostname);
+      }
     } finally {
       setBusyMode('none');
+    }
+  }
+
+  const firebaseAuthSettingsUrl = (() => {
+    const projectId = getFirebaseProjectId();
+    return projectId
+      ? `https://console.firebase.google.com/project/${encodeURIComponent(projectId)}/authentication/settings`
+      : 'https://console.firebase.google.com/';
+  })();
+
+  async function handleCopyHost() {
+    if (!unauthorizedHost) return;
+    try {
+      await navigator.clipboard.writeText(unauthorizedHost);
+      setCopiedHost(true);
+      window.setTimeout(() => setCopiedHost(false), 2000);
+    } catch {
+      // Ignore clipboard failure
     }
   }
 
@@ -102,8 +135,14 @@ export function MobileAccessGate({
         <div className="mx-auto w-full max-w-md space-y-6">
           <div className="flex items-center justify-between">
             <img
-              src={resolvePublicAssetUrl(APP_INCHCAPE_LOGO_URL)}
+              src={APP_INCHCAPE_LOGO_URL}
               alt="Inchcape Shipping Services"
+              onError={(e) => {
+                const img = e.currentTarget;
+                if (img.src !== OFFICIAL_PDA_LOGO_DATA_URI) {
+                  img.src = OFFICIAL_PDA_LOGO_DATA_URI;
+                }
+              }}
               className="h-18 sm:h-20 w-auto max-w-full object-contain object-left select-none"
               style={{
                 maskImage: 'linear-gradient(to right, black 88%, transparent 100%)',
@@ -232,8 +271,33 @@ export function MobileAccessGate({
               )}
 
               {error && (
-                <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-medium text-rose-700">
-                  {error}
+                <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-3 text-xs font-medium text-rose-700 space-y-2.5">
+                  <div>{error}</div>
+                  {unauthorizedHost && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyHost()}
+                        className="min-h-[34px] px-2.5 rounded-lg bg-white border border-rose-200 text-rose-800 text-[11px] font-bold inline-flex items-center gap-1.5 hover:bg-rose-100/60 cursor-pointer"
+                      >
+                        {copiedHost ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        {copiedHost ? 'Dominio copiado' : `Copiar ${unauthorizedHost}`}
+                      </button>
+                      <a
+                        href={firebaseAuthSettingsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[34px] px-2.5 rounded-lg bg-[#072146] text-white text-[11px] font-bold inline-flex items-center gap-1.5 hover:bg-[#0B2E5E]"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                        Abrir Firebase Console
+                      </a>
+                    </div>
+                  )}
                 </div>
               )}
 
